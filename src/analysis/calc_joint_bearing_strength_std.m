@@ -13,9 +13,7 @@ function Mu = calc_joint_bearing_strength_std(sdimg, Fg, sigu_col, options)
 %   出力引数:
 %     Mu - 左右端の最大曲げ強度 [n×2] (N mm)
 
-sigu_b = zeros(size(Fg));
-sigu_b(Fg == 235 | Fg == 295) = 400;
-sigu_b(Fg == 325) = 490;
+sigu_b = calc_F2sigu(Fg);
 H = sdimg(:,1); B = sdimg(:,2);
 tw = sdimg(:,3); tf = sdimg(:,4);
 sc = options.girder_scallop_size;

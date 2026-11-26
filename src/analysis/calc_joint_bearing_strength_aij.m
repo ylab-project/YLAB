@@ -17,9 +17,7 @@ function Mu = calc_joint_bearing_strength_aij(sdimg, Fg, ...
 H = sdimg(:,1); B = sdimg(:,2);
 tw = sdimg(:,3); tf = sdimg(:,4);
 sc = options.girder_scallop_size;
-sigu_f = zeros(size(Fg));
-sigu_f(Fg == 235 | Fg == 295) = 400;
-sigu_f(Fg == 325) = 490;
+sigu_f = calc_F2sigu(Fg);
 
 % フランジ寄与とスカラップ欠損を考慮したウェブ塑性断面係数
 Mfu = B .* tf .* (H-tf) .* sigu_f;

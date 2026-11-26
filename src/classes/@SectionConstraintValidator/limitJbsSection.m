@@ -64,9 +64,7 @@ end
 for ii = 1:length(col_lists)
   il_ = col_lists(ii);
   Fc_ = secmgr.getIdSecList2F(il_);
-  sigu_ = zeros(size(Fc_));
-  sigu_(Fc_ == 235 | Fc_ == 295) = 400;
-  sigu_(Fc_ == 325) = 490;
+  sigu_ = calc_F2sigu(Fc_);
   max_sigu = max(max_sigu, max(sigu_));
 end
 hss_lists = unique(idsec2slist_( ...

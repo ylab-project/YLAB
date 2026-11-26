@@ -1,33 +1,37 @@
-function m_num_col = calc_col_dim_jbs(member, secdim_col, ...
-  Fcol, ng_node1, ng_node2)
-%calc_col_dim_jbs - mファクター分子を梁端ごとに算定
-%   鋼構造接合部設計指針式6.67のmファクター分子
-%   4*t_cf*sqrt(b_j*σ_cy) を柱ごとに計算し、梁端（節点）
-%   ごとに最小値を格納する（calc_sigu_col と同パターン）。
-%   HSS柱のみ対象。CHS柱は対象外（Inf として扱い m=1）。
-%   戻り値は [nng × 2]。
+function m_num_col = calc_col_dim_jbs(member, secdim_col, Fcol, ...
+  idmec1, idmec2)
+%calc_col_dim_jbs - 無次元化曲げ耐力mの柱で決まる項を梁端ごとに算定
+%
+%   m_num_col = calc_col_dim_jbs(member, secdim_col, Fcol, idmec1, ...
+%     idmec2) は、計算編(6.67)式の梁ウェブ接合部の無次元化曲げ耐力mの
+%   うち、柱で決まる項 4*t_cf*sqrt(b_j*σ_cy) を柱ごとに計算する。
+%   梁端に柱頭が接続する柱（下階の柱）の最小値を採る。角形鋼管の柱
+%   だけを対象とし、円形鋼管の柱はInf（m=1）とする。
+%
+%   入力引数:
+%     member - 柱の部材番号と部材断面タイプを含む部材情報
+%     secdim_col - 柱の断面寸法 [nc×2以上] (mm)
+%     Fcol - 柱の基準強度 [nc×1] (N/mm^2)
+%     idmec1 - 左端に柱頭が接続する柱の番号 [n×k]（余りは0）
+%     idmec2 - 右端に柱頭が接続する柱の番号 [n×k]（余りは0）
+%
+%   出力引数:
+%     m_num_col - 左右端の柱で決まる項 [n×2]、対象の柱がない端はInf
 
 col = member.column;
-girder = member.girder;
 nc = length(col.idme);
 
-% m_num(ic) = 4*t*sqrt((D-2t)*Fcol)  [HSS柱のみ。その他は Inf]
+% 角形鋼管の柱は 4*t*sqrt((D-2t)*F)、その他の柱はInfとする
 m_num = inf(nc, 1);
 is_hss = member.property.section_type(col.idme) == PRM.HSS;
 D = secdim_col(is_hss, 1);
 t = secdim_col(is_hss, 2);
 m_num(is_hss) = 4 .* t .* sqrt((D - 2.*t) .* Fcol(is_hss));
 
-% 節点→m_num マッピング（柱上端のみ：梁は下の柱に取り付く）
-nn = max([col.idnode1; col.idnode2; girder.idnode1; girder.idnode2]);
-m_num_node = inf(nn, 1);
-for ic = 1:nc
-  n2 = col.idnode2(ic);
-  m_num_node(n2) = min(m_num_node(n2), m_num(ic));
-end
-
-% 名目梁端の m_num [nng × 2]
-m_num_col = [m_num_node(ng_node1), m_num_node(ng_node2)];
+% 番号0（対象の柱なし）はInfを参照させる
+values = [inf; m_num];
+m_num_col = [min(reshape(values(idmec1 + 1), size(idmec1)), [], 2) ...
+  min(reshape(values(idmec2 + 1), size(idmec2)), [], 2)];
 
 return
 end

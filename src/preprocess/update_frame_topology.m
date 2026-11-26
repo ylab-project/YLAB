@@ -128,6 +128,11 @@ com.member.column.idmeg_face1y = idmec2meg1y;
 com.member.column.idmeg_face2x = idmec2meg2x;
 com.member.column.idmeg_face2y = idmec2meg2y;
 
+%% 名目梁端の接続柱番号の数え上げ
+[com.nominal.girder.idmec1_lower, com.nominal.girder.idmec1_upper, ...
+  com.nominal.girder.idmec2_lower, com.nominal.girder.idmec2_upper] = ...
+  countup_nominal_girder_to_column(com);
+
 %% ブレース端点の柱・梁部材番号の数え上げ
 [idmecb1, idmecb2, has_girderb1, has_girderb2, idmegb_selected1, ...
   idmegb_selected2] = countup_brace_to_column_girder(com);
