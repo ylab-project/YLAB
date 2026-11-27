@@ -1,24 +1,23 @@
 function [xlist, xup, xdw, idvartarget, idvlist] = ...
   enumerateNeighborTf(obj, xvar, idvar, options)
-%enumerateNeighborTf フランジ厚tfの近傍断面を列挙
-%   [xlist, xup, xdw, idvartarget, idvlist] = enumerateNeighborTf(obj,
-%     xvar, idvar, options) は、指定変数のフランジ厚tfについて近傍断面を
-%     列挙します。
+%enumerateNeighborTf - フランジ厚tfの近傍を設計変数の候補行へ展開する
 %
-%   注：Tw, Tfは複数変数（tw, tf）を連動して変更するため、
-%   　　idwfs計算が必要です（影響を受ける断面を特定）。
+%   [xlist, xup, xdw, idvartarget, idvlist] = ...
+%     enumerateNeighborTf(obj, xvar, idvar, options) は、板厚の上下候補を
+%   返す。単独のH形鋼断面では選んだ断面の板厚対を使う。
 %
 %   入力引数:
-%     xvar    - 現在の変数値 [nvar×1]
-%     idvar   - 対象変数ID (スカラー)
-%     options - オプション構造体
+%     obj     - SectionNeighborSearcherインスタンス
+%     xvar    - 現在の変数値 [1×nx]
+%     idvar   - 対象変数ID（空なら候補なし）
+%     options - 寸法差の許容値を含むオプション
 %
 %   出力引数:
-%     xlist       - 近傍解の変数値リスト [n×nvar]
-%     xup         - 上位方向の近傍解 [nup×nvar]
-%     xdw         - 下位方向の近傍解 [ndw×nvar]
-%     idvartarget - 対象変数IDリスト
-%     idvlist     - インデックス構造体
+%     xlist       - 上下の候補行 [n×nx]
+%     xup         - 上側の候補行 [nup×nx]
+%     xdw         - 下側の候補行 [ndw×nx]
+%     idvartarget - 対応する断面の設計変数番号
+%     idvlist     - 上下の候補行番号（up, dw）
 
 % 対象かチェック
 nx = length(xvar);

@@ -1,21 +1,21 @@
 function [xlist, xup, xdw, idvlist] = enumerateNeighborB(obj, xvar, ...
   idvar, ~)
-%enumerateNeighborB フランジ幅Bの近傍断面を列挙
-%   [xlist, xup, xdw, idvlist] = enumerateNeighborB(obj, xvar, idvar,
-%     options) は、指定変数のフランジ幅Bについて近傍断面を列挙します。
+%enumerateNeighborB - フランジ幅Bの近傍を設計変数の候補行へ展開する
 %
-%   注：H, Bは単一変数のみを変更するため、idwfs計算は不要です。
+%   [xlist, xup, xdw, idvlist] = enumerateNeighborB(obj, xvar, idvar, ~)
+%   は、上側、下側の順に対象変数だけを変更した候補行を返す。
 %
 %   入力引数:
-%     xvar    - 現在の変数値 [nvar×1]
-%     idvar   - 対象変数ID (スカラー)
-%     options - オプション構造体
+%     obj     - SectionNeighborSearcherインスタンス
+%     xvar    - 現在の変数値 [1×nx]
+%     idvar   - 対象変数ID（空なら候補なし）
+%     options - 共通オプション（未使用）
 %
 %   出力引数:
-%     xlist   - 近傍解の変数値リスト [n×nvar]
-%     xup     - 上位方向の近傍解 [nup×nvar]
-%     xdw     - 下位方向の近傍解 [ndw×nvar]
-%     idvlist - インデックス構造体
+%     xlist   - 上下の候補行 [n×nx]
+%     xup     - 上側の候補行 [nup×nx]
+%     xdw     - 下側の候補行 [ndw×nx]
+%     idvlist - 上下の候補行番号（up, dw）
 
 % 対象かチェック
 nx = length(xvar);

@@ -1,22 +1,23 @@
 function [xlist, xup, xdw, idvartarget, idvlist] = ...
   enumerateNeighborT(obj, xvar, idvar, options)
-%enumerateNeighborT 厚さtの近傍断面を列挙
-%   [xlist, xup, xdw, idvartarget, idvlist] = enumerateNeighborT(obj,
-%     xvar, idvar, options) は、指定変数の厚さtについて近傍断面を列挙します。
+%enumerateNeighborT - 角形鋼管の板厚tの近傍を設計変数の候補行へ展開する
 %
-%   注：D, tは単一変数のみを変更するため、idhss計算は不要です。
+%   [xlist, xup, xdw, idvartarget, idvlist] = ...
+%     enumerateNeighborT(obj, xvar, idvar, options) は、板厚の上下候補を
+%   返す。対象変数だけを変更する。
 %
 %   入力引数:
-%     xvar    - 現在の変数値 [nvar×1]
-%     idvar   - 対象変数ID (スカラー)
-%     options - オプション構造体
+%     obj     - SectionNeighborSearcherインスタンス
+%     xvar    - 現在の変数値 [1×nx]
+%     idvar   - 対象変数ID（空なら候補なし）
+%     options - 寸法差の許容値を含むオプション
 %
 %   出力引数:
-%     xlist       - 近傍解の変数値リスト [n×nvar]
-%     xup         - 上位方向の近傍解 [nup×nvar]
-%     xdw         - 下位方向の近傍解 [ndw×nvar]
-%     idvartarget - 対象変数IDリスト
-%     idvlist     - インデックス構造体
+%     xlist       - 上下の候補行 [n×nx]
+%     xup         - 上側の候補行 [nup×nx]
+%     xdw         - 下側の候補行 [ndw×nx]
+%     idvartarget - 対応する断面の設計変数番号
+%     idvlist     - 上下の候補行番号（up, dw）
 
 % 対象かチェック
 nx = length(xvar);
