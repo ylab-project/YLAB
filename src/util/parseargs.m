@@ -68,6 +68,11 @@ addParameter(p, 'iter', options.iter_resume);
 addParameter(p, 'maxiter', options.maxiter_in_LS);
 addParameter(p, 'maxphase', options.maxphase);
 addParameter(p, 'fusion_keep_ratio', options.fusion_keep_ratio);
+addParameter(p, 'do_fusion_second_hd', options.do_fusion_second_hd);
+addParameter(p, 'do_fusion_section_cache', ...
+  options.do_fusion_section_cache);
+addParameter(p, 'do_fusion_section_pruning', ...
+  options.do_fusion_section_pruning);
 addParameter(p, 'lsfr_diagnostic_file', options.lsfr_diagnostic_file);
 addParameter(p, 'numworkers', options.num_workers);
 parse(p,varargin{:});
@@ -127,6 +132,10 @@ if ischar(p.Results.fusion_keep_ratio) || ...
 else
   options.fusion_keep_ratio = p.Results.fusion_keep_ratio;
 end
+
+options.do_fusion_second_hd = p.Results.do_fusion_second_hd;
+options.do_fusion_section_cache = p.Results.do_fusion_section_cache;
+options.do_fusion_section_pruning = p.Results.do_fusion_section_pruning;
 
 % オプションファイルの読み込み
 if ~isempty(options.optionfile)

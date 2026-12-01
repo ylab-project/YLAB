@@ -30,6 +30,12 @@ for i=1:size(mat,1)
       options.consider_girder_scallop = (mat{i,2}=='T');
     case 'consider_foundation_uplift'
       options.consider_foundation_uplift = (mat{i,2}=='T');
+    case 'do_fusion_second_hd'
+      options.do_fusion_second_hd = (mat{i,2}=='T');
+    case 'do_fusion_section_cache'
+      options.do_fusion_section_cache = (mat{i,2}=='T');
+    case 'do_fusion_section_pruning'
+      options.do_fusion_section_pruning = (mat{i,2}=='T');
     case 'do_parallel'
       options.do_parallel = (mat{i,2}=='T');
   end
@@ -50,8 +56,6 @@ for i=1:size(mat,1)
       options.max_fusion_depth = str2double(mat{i,2});
     case 'fusion_keep_ratio'
       options.fusion_keep_ratio = str2double(mat{i,2});
-    case 'max_num_fusion_candidate'
-      options.max_num_fusion_candidate = str2double(mat{i,2});
     case 'max_num_restoration_seed'
       options.max_num_restoration_seed = str2double(mat{i,2});
     case 'max_num_restoration_candidate'

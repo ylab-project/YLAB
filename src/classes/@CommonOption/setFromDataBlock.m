@@ -190,6 +190,12 @@ for i=1:size(data,1)
     continue
   end
   switch data{i,1}
+    case 'do_fusion_second_hd'
+      options.do_fusion_second_hd = (data{i,2}=='Y');
+    case 'do_fusion_section_cache'
+      options.do_fusion_section_cache = (data{i,2}=='Y');
+    case 'do_fusion_section_pruning'
+      options.do_fusion_section_pruning = (data{i,2}=='Y');
     case 'do_parallel'
       options.do_parallel = (data{i,2}=='Y');
     case 'iter_set'
@@ -206,8 +212,6 @@ for i=1:size(data,1)
       options.max_fusion_depth = data{i,2};
     case 'fusion_keep_ratio'
       options.fusion_keep_ratio = data{i,2};
-    case 'max_num_fusion_candidate'
-      options.max_num_fusion_candidate = data{i,2};
     case 'max_num_restoration_seed'
       options.max_num_restoration_seed = data{i,2};
     case 'max_num_restoration_candidate'
