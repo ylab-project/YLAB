@@ -1,20 +1,21 @@
-function idmat = extractSectionMaterialId(obj, idsec2slist)
-%extractSectionMaterialId 断面の材料IDを抽出（内部使用）
-%   idmat = extractSectionMaterialId(obj, idsec2slist) は、
+function idmat = extractSectionMaterialId(obj, idsec2slist, idsec)
+%extractSectionMaterialId - 対象断面の材料IDを抽出する
+%   idmat = extractSectionMaterialId(obj, idsec2slist, idsec) は、
 %   断面の材料IDを抽出します。
 %
 %   入力引数:
 %     idsec2slist - [nsec×2] 断面リスト情報
-%                   nsec: 全断面数（前提）
+%                   nsec: 対象断面数
 %                   列1: 断面リストID (1～nlist)
 %                   列2: リスト内インデックス
+%     idsec - 対象断面番号（省略時は全断面）
 %
 %   出力引数:
 %     idmat - [nsec×1] 材料ID配列
 %             0: 材料未割当（エラー検出用）
 %
 %   注意:
-%     idsec2slistは全断面を含むことを前提とします。
+%     部分取得ではidsecと同じ行順の断面リスト情報を渡す。
 %
 %   参考:
 %     extractMemberMaterialId, extractSectionMaterialF
@@ -24,7 +25,10 @@ if isempty(obj.idsec2mat_)
   error('SectionPropertyCalculator:NoDefaultMaterialID', ...
     'idsec2mat_が設定されていません');
 end
-idmat = obj.idsec2mat_;  % デフォルト値を使用
+if nargin < 3
+  idsec = (1:numel(obj.idsec2mat_))';
+end
+idmat = obj.idsec2mat_(idsec);
 
 % 各断面リストについて処理（SectionListにある断面を上書き）
 nlist_ = obj.nlist;

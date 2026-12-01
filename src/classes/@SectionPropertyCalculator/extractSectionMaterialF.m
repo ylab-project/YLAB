@@ -1,15 +1,16 @@
-function [F, idsec2mat] = extractSectionMaterialF(obj, secdim, matF)
-%extractSectionMaterialF - 全断面の材料F値と材料番号を抽出する
-%   [F, idsec2mat] = extractSectionMaterialF(obj, secdim, matF) は、
+function [F, idsec2mat] = extractSectionMaterialF(obj, secdim, matF, idsec)
+%extractSectionMaterialF - 対象断面の材料F値と材料番号を抽出する
+%   [F, idsec2mat] = extractSectionMaterialF(obj, secdim, matF, idsec) は、
 %   断面寸法データと材料F値配列を使用して、各断面に対応する
 %   F値（基準強度）と材料番号を抽出する。
 %
 %   入力引数:
 %     obj - 断面性能計算オブジェクト
-%     secdim - 全断面の寸法データ配列 [nsec × 7]
+%     secdim - 対象断面の寸法データ配列 [nsec × 7]
 %              第6列: 断面リストID (idslist)
 %              第7列: 断面ID (idsection)
 %     matF - 材料F値配列 [nmat × 1]
+%     idsec - 対象断面番号（省略時は全断面）
 %
 %   出力引数:
 %     F         - 各断面のF値配列 [nsec × 1] (N/mm²)
@@ -43,7 +44,10 @@ idsec2slist = secdim(:, ...
   [PRM.MAPPED_SECDIM_SLIST PRM.MAPPED_SECDIM_SECTION]);
 
 % 材料IDの取得
-idsec2mat = obj.extractSectionMaterialId(idsec2slist);
+if nargin < 4
+  idsec = (1:nsec)';
+end
+idsec2mat = obj.extractSectionMaterialId(idsec2slist, idsec);
 
 % F値の抽出
 F = zeros(nsec, 1);

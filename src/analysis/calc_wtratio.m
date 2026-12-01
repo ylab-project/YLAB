@@ -32,30 +32,30 @@ idwfsrep = idsrep2s(is_wfs);
 idhssrep = idsrep2s(is_hss);
 idcwfsrep = idsrep2s(is_cwfs);
 
+% 対象がある種別だけを計算し、未対応の代表断面は0を返す。
+conwt = zeros(numel(idsrep2s), 1);
+drank = PRM.RANK_NONE * ones(numel(idsrep2s), 1);
+
 % H形鋼の梁（表12.3・12.4）
-[~, ~, conwtg, wfsdrank] = wtratioH(secdim(idwfsrep,1), ...
-  secdim(idwfsrep,2), secdim(idwfsrep,3), secdim(idwfsrep,4), ...
-  Fs(idwfsrep), grank(idwfsrep), isSNH(idwfsrep), PRM.GIRDER);
+if ~isempty(idwfsrep)
+  [~, ~, conwt(is_wfs), drank(is_wfs)] = wtratioH(secdim(idwfsrep,1), ...
+    secdim(idwfsrep,2), secdim(idwfsrep,3), secdim(idwfsrep,4), ...
+    Fs(idwfsrep), grank(idwfsrep), isSNH(idwfsrep), PRM.GIRDER);
+end
 
 % 角形鋼管の柱（表12.1）
-[~, conwthss, hssdrank] = wtratioBox(secdim(idhssrep,1), ...
-  secdim(idhssrep,2), Fs(idhssrep), crank(idhssrep));
+if ~isempty(idhssrep)
+  [~, conwt(is_hss), drank(is_hss)] = wtratioBox(secdim(idhssrep,1), ...
+    secdim(idhssrep,2), Fs(idhssrep), crank(idhssrep));
+end
 
-% H形鋼の柱（表12.1・12.2）。X方向強軸・Y方向強軸とも寸法列は同じ
-[~, ~, conwtcwfs, cwfsdrank] = wtratioH(secdim(idcwfsrep,1), ...
-  secdim(idcwfsrep,2), secdim(idcwfsrep,3), secdim(idcwfsrep,4), ...
-  Fs(idcwfsrep), crank(idcwfsrep), isSNH(idcwfsrep), PRM.COLUMN);
-
-% 制約値と種別は全代表断面順に格納し、未対応の断面は0とする
-conwt = zeros(numel(idsrep2s), 1);
-conwt(is_wfs) = conwtg;
-conwt(is_hss) = conwthss;
-conwt(is_cwfs) = conwtcwfs;
-
-drank = PRM.RANK_NONE * ones(numel(idsrep2s), 1);
-drank(is_wfs) = wfsdrank;
-drank(is_hss) = hssdrank;
-drank(is_cwfs) = cwfsdrank;
+% H形鋼の柱（表12.1・12.2）。X・Y方向強軸とも寸法列は同じ。
+if ~isempty(idcwfsrep)
+  [~, ~, conwt(is_cwfs), drank(is_cwfs)] = wtratioH( ...
+    secdim(idcwfsrep,1), secdim(idcwfsrep,2), secdim(idcwfsrep,3), ...
+    secdim(idcwfsrep,4), Fs(idcwfsrep), crank(idcwfsrep), ...
+    isSNH(idcwfsrep), PRM.COLUMN);
+end
 
 return
 end

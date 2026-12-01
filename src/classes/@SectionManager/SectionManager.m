@@ -1450,16 +1450,18 @@ classdef SectionManager < handle
     end
 
     % 断面・部材の材料情報抽出
-    function [F, idmat] = extractSectionMaterialF(secmgr, secdim, matF)
-      %extractSectionMaterialF - 全断面の材料F値と材料番号を取得する
+    function [F, idmat] = extractSectionMaterialF(secmgr, ...
+      secdim, matF, idsec)
+      %extractSectionMaterialF - 対象断面の材料F値と材料番号を取得する
       %
-      %   [F, idmat] = extractSectionMaterialF(secmgr, secdim, matF)
+      %   [F, idmat] = extractSectionMaterialF(secmgr, secdim, matF, idsec)
       %   は、断面性能計算オブジェクトに材料取得を委譲する。
       %
       %   入力引数:
       %     secmgr - 断面管理オブジェクト
-      %     secdim - 写像済みの全断面寸法 [nsec×7] (mm)
+      %     secdim - 写像済みの対象断面寸法 [nsec×7] (mm)
       %     matF   - 材料のF値 [nmat×1] (N/mm²)
+      %     idsec  - 対象断面番号 [nsec×1]（省略時は全断面）
       %
       %   出力引数:
       %     F     - 断面のF値 [nsec×1] (N/mm²)
@@ -1468,8 +1470,11 @@ classdef SectionManager < handle
       %   参考:
       %     SectionPropertyCalculator.extractSectionMaterialF
 
+      if nargin < 4
+        idsec = (1:size(secdim, 1))';
+      end
       [F, idmat] = secmgr.propertyCalculator.extractSectionMaterialF( ...
-        secdim, matF);
+        secdim, matF, idsec);
 
       return
     end
