@@ -29,7 +29,7 @@ brace = com.member.brace;
 secb = com.section.brace;
 stype = com.section.property.type;
 secdim = result.secdim;
-Am = result.msprop.A;
+Am = cost.brace.A;
 nominal_brace = com.nominal.brace;
 nnb = com.num.nominal_brace;
 secmgr = com.secmgr;
@@ -92,6 +92,10 @@ return
   %
   %   入力引数:
   %     inb - 名目ブレース番号
+  %
+  %   出力引数:
+  %     なし（親関数のbodyへ出力）
+
     ibij = nominal_brace.idmeb(inb, :);
     nz_cols = find(ibij > 0);
     npair = length(nz_cols);
@@ -114,18 +118,16 @@ return
     idslist = secdim(is, PRM.MAPPED_SECDIM_SLIST);
     idsection = secdim(is, PRM.MAPPED_SECDIM_SECTION);
 
-    idm1 = brace.idme(ib1);
-    A_ = Am(idm1) * 1e-2;
-    uw = Am(idm1) * PRM.RHOS * 1e-3;
+    A_ = Am(ib1) * 1e-2;
+    uw = Am(ib1) * PRM.RHOS * 1e-3;
     L_total = lm_brace_cost(ib1) * 1e-3;
-    W_total = Am(idm1) * lm_brace_cost(ib1) * PRM.RHOS * 1e-9;
+    W_total = cost.brace.weight(ib1);
 
     % 2本目があれば合算
     if npair >= 2
       ib2 = ibij(nz_cols(2));
-      idm2 = brace.idme(ib2);
       L_total = L_total + lm_brace_cost(ib2) * 1e-3;
-      W_total = W_total + Am(idm2) * lm_brace_cost(ib2) * PRM.RHOS * 1e-9;
+      W_total = W_total + cost.brace.weight(ib2);
     end
 
     % タイプ名
@@ -168,5 +170,7 @@ return
     body{irow, 11} = sprintf('%.2f', uw);
     body{irow, 12} = sprintf('%.3f', L_total);
     body{irow, 13} = sprintf('%.3f', W_total);
+
+    return
   end
 end

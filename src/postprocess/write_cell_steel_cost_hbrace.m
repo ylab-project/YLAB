@@ -1,5 +1,4 @@
-function [head, body] = ...
-  write_cell_steel_cost_hbrace(com, result, cost)
+function [head, body] = write_cell_steel_cost_hbrace(com, result, cost)
 %write_cell_steel_cost_hbrace - 鉄骨数量（水平ブレース）セル配列を生成
 %
 %   [head, body] = write_cell_steel_cost_hbrace(
@@ -27,7 +26,7 @@ hbrace = com.member.horizontal_brace;
 sechb = com.section.horizontal_brace;
 stype = com.section.property.type;
 secdim = result.secdim;
-Am = result.msprop.A;
+Am = cost.hbrace.A;
 secmgr = com.secmgr;
 material = com.material;
 
@@ -38,10 +37,8 @@ idmat_hbr = cost.hbrace.idmat;
 
 % ヘッダ
 head = cell(2, NCOL);
-head(1, :) = {'層', 'X軸', 'Y軸', ...
-  'X軸', 'Y軸', '符号', '種類', ...
-  '鉄骨断面', 'A', '材料', ...
-  '単位重量', 'L', 'W'''};
+head(1, :) = {'層', 'X軸', 'Y軸', 'X軸', 'Y軸', '符号', '種類', ...
+  '鉄骨断面', 'A', '材料', '単位重量', 'L', 'W'''};
 head(2, 8:NCOL) = {'mm', 'cm2', '', 'kg/m', 'm', 't'};
 
 % ボディ
@@ -54,9 +51,7 @@ for i = 1:nstory
   ist = nstory - i + 1;
   for iy = 1:nbly
     for ix = 1:nblx
-      ibs = ibbb( ...
-        hbrace.idstory == ist ...
-        & hbrace.idx(:,1) == ix ...
+      ibs = ibbb(hbrace.idstory == ist & hbrace.idx(:,1) == ix ...
         & hbrace.idy(:,1) == iy);
       if isempty(ibs)
         continue
@@ -77,6 +72,16 @@ body = body(1:irow, :);
 return
 
   function print_row(ib_)
+  %print_row - 計算済みの水平ブレース積算値を1行出力する
+  %
+  %   print_row(ib_) は、同じ部材の重複出力を避けて表示する。
+  %
+  %   入力引数:
+  %     ib_ - 水平ブレース番号
+  %
+  %   出力引数:
+  %     なし（親関数のbodyへ出力）
+
     if isprinted(ib_)
       return
     end
@@ -91,13 +96,12 @@ return
     idslist = secdim(is, PRM.MAPPED_SECDIM_SLIST);
     idsection = secdim(is, PRM.MAPPED_SECDIM_SECTION);
 
-    idm = hbrace.idme(ib_);
     L_mm = lm_hbr(ib_);
 
-    A_ = Am(idm) * 1e-2;
+    A_ = Am(ib_) * 1e-2;
     L_ = L_mm * 1e-3;
-    W_t = Am(idm) * L_mm * PRM.RHOS * 1e-9;
-    uw = Am(idm) * PRM.RHOS * 1e-3;
+    W_t = cost.hbrace.weight(ib_);
+    uw = Am(ib_) * PRM.RHOS * 1e-3;
 
     sl = secmgr.secList.list{idslist};
     type_name = normalize_ss7_steel_type_name(sl.type{idsection});
@@ -116,12 +120,13 @@ return
     body{irow, 5} = hbrace.ycoord_name{ib_, 2};
     body{irow, 6} = sechb.name{isb};
     body{irow, 7} = type_name;
-    body{irow, 8} = format_steel_cost_dim( ...
-      stype_, secdim(is, :), dim_sym);
+    body{irow, 8} = format_steel_cost_dim(stype_, secdim(is, :), dim_sym);
     body{irow, 9} = sprintf('%.2f', A_);
     body{irow, 10} = mat_name;
     body{irow, 11} = sprintf('%.2f', uw);
     body{irow, 12} = sprintf('%.3f', L_);
     body{irow, 13} = sprintf('%.3f', W_t);
+
+    return
   end
 end

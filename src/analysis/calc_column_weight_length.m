@@ -49,10 +49,6 @@ Hg = [0; calc_girder_section_depth(secdim, stype_sec(idmg2s), idmg2s)];
 idg1 = [member_column.idmeg_face1x(idmc2base, :) ...
   member_column.idmeg_face1y(idmc2base, :)];
 idg2 = [member_column.idmeg_face2x member_column.idmeg_face2y];
-idnode1 = [0; member_girder.idnode1];
-idnode2 = [0; member_girder.idnode2];
-isthrough1 = [false; member_girder.isthrough(:, 1)];
-isthrough2 = [false; member_girder.isthrough(:, 2)];
 glv = [-inf; member_girder.level];
 max_glv1 = max(reshape(glv(idg1 + 1), size(idg1)), [], 2);
 max_glv2 = max(reshape(glv(idg2 + 1), size(idg2)), [], 2);
@@ -83,7 +79,7 @@ is_first_story = member_column.idstory == min(member_column.idstory);
 is_lower_column_missing = ~is_first_story & ~ismember(idmc2nbase, ...
   idmc2n2) & ctype ~= PRM.COLUMN_FOR_BRACE_FOUNDATION;
 is_intermediate = is_intermediate_connection(idmc2nbase, idg1, ...
-  idnode1, idnode2, isthrough1, isthrough2);
+  member_girder);
 ids = idg1 > 0 & reshape(is_steel_g(idg1 + 1), size(idg1)) == ...
   is_steel_c & ~is_intermediate & (is_first_story | ...
   is_lower_column_missing);
@@ -91,8 +87,7 @@ lm_lower_extension = max(reshape(Hg(idg1 + 1), size(idg1)) .* ids, [], 2);
 lm_weight = lm_weight + lm_lower_extension;
 
 % 柱頭は同じ構造種別の通し梁の中間箇所では梁せいを控除する。
-is_intermediate = is_intermediate_connection(idmc2n2, idg2, ...
-  idnode1, idnode2, isthrough1, isthrough2);
+is_intermediate = is_intermediate_connection(idmc2n2, idg2, member_girder);
 ids = idg2 > 0 & reshape(is_steel_g(idg2 + 1), size(idg2)) == ...
   is_steel_c & is_intermediate;
 [found, column] = max(ids, [], 2);
@@ -108,31 +103,6 @@ lm_weight(ids) = sqrt(lm_weight(ids).^2 + horizontal(ids).^2);
 ids = ctype == PRM.COLUMN_FOR_BRACE_FOUNDATION;
 lm_weight(ids) = 0;
 lm_lower_extension(ids) = 0;
-
-return
-end
-
-function is_intermediate = is_intermediate_connection(idnode, idg, ...
-  idnode1, idnode2, isthrough1, isthrough2)
-%is_intermediate_connection - 柱の接続点が通し梁の中間端かを判定する
-%
-%   is_intermediate = is_intermediate_connection(idnode, idg, ...
-%     idnode1, idnode2, isthrough1, isthrough2) は、
-%   梁始端との一致を優先し、該当する端の通し指定を返す。
-%
-%   入力引数:
-%     idnode - 柱端の節点番号 [nmec×1]
-%     idg - 柱面の梁番号 [nmec×4]（0は梁なし）
-%     idnode1, idnode2 - 先頭に0を置いた梁端節点番号
-%     isthrough1, isthrough2 - 先頭にfalseを置いた梁端の通し指定
-%
-%   出力引数:
-%     is_intermediate - 通し梁の中間端への接続 [nmec×4]
-
-is_start = reshape(idnode1(idg + 1), size(idg)) == idnode;
-is_intermediate = (is_start & reshape(isthrough1(idg + 1), ...
-  size(idg))) | (~is_start & reshape(idnode2(idg + 1), ...
-  size(idg)) == idnode & reshape(isthrough2(idg + 1), size(idg)));
 
 return
 end

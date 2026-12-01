@@ -138,20 +138,14 @@ function [face_dimension, is_to_grid] = calc_face_dimension( ...
 %     face_dimension - 控除する柱面寸法 [nmeg×2] (mm)
 %     is_to_grid     - 対面柱があり通り心までとする梁端
 
+idsec = select_column_face(idsec_face, is_steel_g, is_steel_sec);
 steel = [false; is_steel_sec];
-% S梁は最初のS柱、RC梁は最初の対面柱の条件を使う。
-ids = idsec_face > 0 & (~is_steel_g | reshape(steel(idsec_face + 1), ...
-  size(idsec_face)));
-[found, column] = max(ids, [], 2);
-idsec = idsec_face(sub2ind(size(idsec_face), (1:size(idsec_face, 1))', ...
-  column));
-idsec(~found) = 0;
-same_type = found & steel(idsec + 1) == is_steel_g;
+same_type = idsec > 0 & steel(idsec + 1) == is_steel_g;
 dimensions = [0 0; Dc];
 face_dimension = zeros(size(idsec_face, 1), 2);
 face_dimension(same_type, :) = dimensions(idsec(same_type) + 1, :);
 foundation = [0; Df_foundation];
-ids = found & ~same_type & foundation(idsec + 1) > 0;
+ids = idsec > 0 & ~same_type & foundation(idsec + 1) > 0;
 face_dimension(ids, :) = repmat(foundation(idsec(ids) + 1), 1, 2);
 is_to_grid = any(idsec_face > 0, 2) & ~same_type & ~ids;
 

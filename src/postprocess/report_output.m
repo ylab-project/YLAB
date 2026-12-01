@@ -34,13 +34,9 @@ com = update_frame_data(secdim, com, options);
 
 % 計算の準備
 secmgr = com.secmgr;
-section = com.section;
-member = com.member;
-node = com.node;
-floor = com.floor;
 % 解析
 [~, result] = analysis_constraint(xvar, secdim, com, options);
-fval = objective_lsr(result.secdim, secmgr, node, section, member, floor);
+fval = objective_lsr(result.secdim, secmgr, com.steel_cost, com.section);
 % TODO: とりあえず
 com.baseline = result.baseline;
 com.node = result.node;

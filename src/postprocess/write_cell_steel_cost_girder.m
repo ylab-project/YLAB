@@ -1,14 +1,15 @@
-function [head, body] = write_cell_steel_cost_girder(com, result)
+function [head, body] = write_cell_steel_cost_girder(com, result, cost)
 %write_cell_steel_cost_girder - 鉄骨数量（大梁）セル配列を生成
 %
 %   [head, body] = write_cell_steel_cost_girder(
-%     com, result) は、SS7積算「部位ごと数量 — 鉄骨」
+%     com, result, cost) は、SS7積算「部位ごと数量 — 鉄骨」
 %   の大梁パートと同様式のセル配列を生成する。
 %   通し梁（isthrough）は1行にまとめて出力する。
 %
 %   入力引数:
 %     com    - 共通オブジェクト
 %     result - 解析結果構造体
+%     cost - 入力部材単位の積算結果
 %
 %   出力引数:
 %     head - ヘッダ部セル配列
@@ -22,25 +23,21 @@ nstory = com.nstory;
 girder = com.member.girder;
 secg = com.section.girder;
 stype = com.section.property.type;
-idsecg2sec = com.section.girder.idsec;
 secdim = result.secdim;
-lm_weight = result.lm_weight;
-Am = result.msprop.A;
+lm_cost = cost.girder.lm;
+Am = cost.girder.A;
 secmgr = com.secmgr;
 material = com.material;
 nmg = com.nominal.girder;
 nng = size(nmg, 1);
 
-% 鉄骨積算データの算出
-[~, ~, idsec_gir, idmat_gir] = calc_steel_cost_girder( ...
-  girder, stype, idsecg2sec, secdim, ...
-  lm_weight, Am, secmgr);
+idsec_gir = cost.girder.idsec;
+idmat_gir = cost.girder.idmat;
 
 % ヘッダ
 head = cell(2, NCOL);
-head(1, :) = {'層', 'ﾌﾚｰﾑ', '軸-軸', '', ...
-  '符号', '部位', '種類', '鉄骨断面', ...
-  'A', '材料', '単位重量', 'L', 'W'''};
+head(1, :) = {'層', 'ﾌﾚｰﾑ', '軸-軸', '', '符号', '部位', '種類', ...
+  '鉄骨断面', 'A', '材料', '単位重量', 'L', 'W'''};
 head(2, 8:NCOL) = {'mm', 'cm2', 'ﾌﾗﾝｼﾞ/ｳｪﾌﾞ', 'kg/m', 'm', 't'};
 
 % ボディ（nominal_girder単位でループ）
@@ -66,18 +63,17 @@ for i = 1:nstory
       is = idsec_gir(ig1);
       stype_ = stype(is);
       idsg = girder.idsecg(ig1);
-      idm1 = girder.idme(ig1);
       idslist = secdim(is, PRM.MAPPED_SECDIM_SLIST);
       idsection = secdim(is, PRM.MAPPED_SECDIM_SECTION);
-      A_ = Am(idm1) * 1e-2;
-      uw = Am(idm1) * PRM.RHOS * 1e-3;
+      A_ = Am(ig1) * 1e-2;
+      uw = Am(ig1) * PRM.RHOS * 1e-3;
 
       % L, W' を全要素で合算
       L_ = 0; W_t = 0;
       for j = 1:ncol_
-        idm = girder.idme(ids(j));
-        L_ = L_ + lm_weight(idm) * 1e-3;
-        W_t = W_t + Am(idm) * lm_weight(idm) * PRM.RHOS * 1e-9;
+        idm = ids(j);
+        L_ = L_ + lm_cost(idm) * 1e-3;
+        W_t = W_t + cost.girder.weight(idm);
       end
 
       sl = secmgr.secList.list{idslist};
@@ -113,21 +109,19 @@ for i = 1:nstory
         is = idsec_gir(ig);
         stype_ = stype(is);
         idsg = girder.idsecg(ig);
-        idm = girder.idme(ig);
         idslist = secdim(is, PRM.MAPPED_SECDIM_SLIST);
         idsection = secdim(is, PRM.MAPPED_SECDIM_SECTION);
-        A_ = Am(idm) * 1e-2;
-        uw = Am(idm) * PRM.RHOS * 1e-3;
-        L_ = lm_weight(idm) * 1e-3;
-        W_t = Am(idm) * lm_weight(idm) * PRM.RHOS * 1e-9;
+        A_ = Am(ig) * 1e-2;
+        uw = Am(ig) * PRM.RHOS * 1e-3;
+        L_ = lm_cost(ig) * 1e-3;
+        W_t = cost.girder.weight(ig);
 
         % K形ブレース梁: ペア梁の長さ・重量を合算
         if gtype == PRM.GIRDER_FOR_KBRACE1
           ig_pair = girder.idconnected_girder(ig);
           if ig_pair > 0
-            idm2 = girder.idme(ig_pair);
-            L_ = L_ + lm_weight(idm2) * 1e-3;
-            W_t = W_t + Am(idm2) * lm_weight(idm2) * PRM.RHOS * 1e-9;
+            L_ = L_ + lm_cost(ig_pair) * 1e-3;
+            W_t = W_t + cost.girder.weight(ig_pair);
           end
         end
 

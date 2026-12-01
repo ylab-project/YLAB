@@ -1,6 +1,5 @@
-function [pflist, flist, clist, vlist, isexec] = ...
-  compute_pflist(pffun, xlist, sdlist, com, options, cache, ...
-  evaluation_ids)
+function [pflist, flist, clist, vlist, isexec] = compute_pflist(pffun, ...
+  xlist, sdlist, com, options, cache, evaluation_ids)
 %compute_pflist - 候補断面を並列評価
 %
 %   [pflist, flist, clist, vlist, isexec] = ...
@@ -80,8 +79,8 @@ switch strategy
     evaluate_parfeval();
 
   otherwise
-    error('compute_pflist:UnknownStrategy', ...
-      '不明な並列戦略: %s', strategy);
+    error('compute_pflist:UnknownStrategy', '不明な並列戦略: %s', ...
+      strategy);
 end
 
 return
@@ -398,8 +397,8 @@ id = [];
 isexec = false;
 if options.do_cache && ~isempty(cache.xlist)
   % 最近傍点を高速検索（ユークリッド距離の2乗）
-  [ddd, iddd] = pdist2(cache.xlist, xvar, ...
-    'fastsquaredeuclidean', 'Smallest', 1);
+  [ddd, iddd] = pdist2(cache.xlist, xvar, 'fastsquaredeuclidean', ...
+    'Smallest', 1);
   iscached = (ddd == 0);  % 完全一致の確認
   if any(iscached)
     % キャッシュヒット：保存済み結果を再利用
@@ -414,8 +413,7 @@ end
 if isempty(id)
   com = update_frame_data(secdim, com, options);
   cvec = analysis_constraint(xvar, secdim, com, options);
-  fval = objective_lsr(secdim, com.secmgr, com.node, ...
-    com.section, com.member, com.floor);
+  fval = objective_lsr(secdim, com.secmgr, com.steel_cost, com.section);
   isexec = true;
 end
 
@@ -439,10 +437,10 @@ function blocks = partition_indices(total_size, num_workers)
 %     blocks - ブロックのインデックス配列 {num_workers×1} cell配列
 
 % 入力検証
-validateattributes(total_size, {'numeric'}, ...
-  {'scalar', 'positive', 'integer'});
-validateattributes(num_workers, {'numeric'}, ...
-  {'scalar', 'positive', 'integer'});
+validateattributes(total_size, {'numeric'}, {'scalar', 'positive', ...
+  'integer'});
+validateattributes(num_workers, {'numeric'}, {'scalar', 'positive', ...
+  'integer'});
 
 % 基本サイズと余りを計算
 base_size = floor(total_size / num_workers);   % 各ワーカーの基本タスク数
@@ -523,10 +521,9 @@ for k = 1:block_size
   % 全戦略で同じSubstreamを使用することで結果の一貫性を保つ
   stream.Substream = evaluation_ids(k);
 
-  [flist_block(k), clist_block(k, :), ...
-    pflist_block(k), vlist_block(k, :), isexec_block(k)] = ...
-    compute_individual(xlist(k, :), sdlist(:, :, k), pffun, ...
-    com, options, cache);
+  [flist_block(k), clist_block(k, :), pflist_block(k), ...
+    vlist_block(k, :), isexec_block(k)] = compute_individual( ...
+    xlist(k, :), sdlist(:, :, k), pffun, com, options, cache);
 end
 
 % 元の乱数ストリームに戻す

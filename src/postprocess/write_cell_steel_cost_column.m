@@ -1,13 +1,14 @@
-function [head, body] = write_cell_steel_cost_column(com, result)
+function [head, body] = write_cell_steel_cost_column(com, result, cost)
 %write_cell_steel_cost_column - 鉄骨数量（柱）セル配列を生成
 %
 %   [head, body] = write_cell_steel_cost_column(
-%     com, result) は、SS7積算「部位ごと数量 — 鉄骨」
+%     com, result, cost) は、SS7積算「部位ごと数量 — 鉄骨」
 %   の柱パートと同様式のセル配列を生成する。
 %
 %   入力引数:
 %     com    - 共通オブジェクト
 %     result - 解析結果構造体
+%     cost - 入力部材単位の積算結果
 %
 %   出力引数:
 %     head - ヘッダ部セル配列 [2×13]
@@ -21,35 +22,30 @@ nblx = com.nblx;
 nbly = com.nbly;
 nblz = com.nblz;
 column = com.member.column;
-nominal_column = com.nominal.column;
-nnc = com.num.nominal_column;
+idmec = com.steel_cost.column.idmec;
+nnc = size(idmec, 1);
 secc = com.section.column;
 stype = com.section.property.type;
-idsecc2sec = com.section.column.idsec;
-idsecg2sec = com.section.girder.idsec;
 secdim = result.secdim;
-lm_weight = result.lm_weight;
-Am = result.msprop.A;
+lm_cost = cost.column.lm;
+Am = cost.column.A;
 secmgr = com.secmgr;
 material = com.material;
 
-[~, ~, idsec_col, idmat_col] = calc_steel_cost_column( ...
-  column, stype, idsecc2sec, secdim, lm_weight, Am, secmgr);
-
-[jt, jb] = calc_column_joint_length(column, com.member.girder, ...
-  stype, idsecg2sec, secdim, ...
-  com.member.property.cxl(com.member.girder.idme, :));
-
-% 下階柱の有無（仕口部(柱脚)出力判定用）
-has_column_below = ismember(column.idnode1, column.idnode2);
+idsec_col = cost.column.idsec;
+idmat_col = cost.column.idmat;
+jt = cost.column.joint_top;
+jb = cost.column.joint_bottom;
+has_column_below = ismember(com.member.column_input.idnode1, ...
+  com.member.column_input.idnode2);
 
 % nominal_column の最下階メンバーから位置情報を取得
 % （通し柱は chain 最下階に集約。各層独立柱は chain 長さ 1）
-ic_bottom_all = nominal_column.idmec(:, 1);
+ic_bottom_all = idmec(:, 1);
 nc_idfloor = column.idfloor(ic_bottom_all);
-nc_idx_b = column.idx(ic_bottom_all, 1);
-nc_idy_b = column.idy(ic_bottom_all, 1);
-nc_idz_b = column.idz(ic_bottom_all, 1);
+nc_idx_b = com.node.idx(com.member.column_input.idnode1(ic_bottom_all));
+nc_idy_b = com.node.idy(com.member.column_input.idnode1(ic_bottom_all));
+nc_idz_b = com.member.column_input.idz(ic_bottom_all, 1);
 
 % (ifl, iy, ix, iz) 位置 → nominal_column インデックスのバケット
 % （5重ループ内の線形検索を回避し O(nnc + nfl*nbly*nblx*nblz) に削減）
@@ -76,26 +72,21 @@ for i = 1:nfl
         key = sub2ind([nfl, nbly, nblx, nblz], ifl, iy, ix, iz);
         inc_list = buckets{key};
         for inc = inc_list(:).'
-          n_chain = nominal_column.idsub(inc, 2);
-          chain_ics = nominal_column.idmec(inc, 1:n_chain);
+          chain_ics = idmec(inc, :);
+          chain_ics = chain_ics(chain_ics > 0);
           ic_top = chain_ics(end);
-          % ブレース脚部柱は FOUNDATION/BODY 分割で最下が基礎部
-          % (断面未定義) のため、基礎部を除く最下メンバーを参照する。
-          is_steel_member = column.type(chain_ics) ~= ...
-            PRM.COLUMN_FOR_BRACE_FOUNDATION;
-          ic_bottom = chain_ics(find(is_steel_member, 1));
-          if isempty(ic_bottom) || idsec_col(ic_bottom) == 0
+          ic_bottom = chain_ics(1);
+          if idsec_col(ic_bottom) == 0
             continue
           end
 
           is = idsec_col(ic_bottom);
           stype_ = stype(is);
-          idm_bottom = column.idme(ic_bottom);
           idsc = column.idsecc(ic_bottom);
           idslist = secdim(is, PRM.MAPPED_SECDIM_SLIST);
           idsection = secdim(is, PRM.MAPPED_SECDIM_SECTION);
-          A_ = Am(idm_bottom) * 1e-2;
-          uw = Am(idm_bottom) * PRM.RHOS * 1e-3;
+          A_ = Am(ic_bottom) * 1e-2;
+          uw = Am(ic_bottom) * PRM.RHOS * 1e-3;
           sym = secmgr.secList.list{idslist}.symbol{idsection};
           dim_str = format_steel_cost_dim(stype_, secdim(is, :), sym);
           type_name = normalize_ss7_steel_type_name( ...
@@ -110,16 +101,16 @@ for i = 1:nfl
           % 中間階の仕口部は本体長に含める（SS7 互換）
           % X・Y両方向が柱頭ピンの場合も仕口長さを柱本体に含める
           L_jt = jt(ic_top);
-          if all(column.joint(ic_top, [2, 4]) == PRM.PIN)
+          if all(com.member.column_input.joint(ic_top, [2, 4]) == PRM.PIN)
             L_jt = 0;
           end
-          idm_chain = column.idme(chain_ics);
-          L_chain_total = sum(lm_weight(idm_chain));
+          L_chain_total = sum(lm_cost(chain_ics));
           L_body = L_chain_total - L_jt;
           if output_jb
             L_body = L_body - jb(ic_bottom);
           end
-          W_body = Am(idm_bottom) * L_body * PRM.RHOS * 1e-9;
+          W_body = sum(cost.column.weight(chain_ics)) ...
+            - Am(ic_bottom) * (L_chain_total - L_body) * PRM.RHOS * 1e-9;
 
           % 1 nominal_column = 1 論理ブロック（柱本体 + 仕口部）
           block_start = irow + 1;
@@ -133,7 +124,7 @@ for i = 1:nfl
 
           % 仕口部(柱頭): chain 最上階柱頭に梁がとりつくとき
           if L_jt > 0
-            W_jt = Am(idm_bottom) * L_jt * PRM.RHOS * 1e-9;
+            W_jt = Am(ic_bottom) * L_jt * PRM.RHOS * 1e-9;
             irow = write_body_row(irow, joint_part_label, '柱頭', ...
               L_jt, W_jt);
             joint_part_label = '';
@@ -141,7 +132,7 @@ for i = 1:nfl
 
           % 仕口部(柱脚): chain 最下階に下階柱がないとき
           if output_jb
-            W_jb = Am(idm_bottom) * jb(ic_bottom) * PRM.RHOS * 1e-9;
+            W_jb = Am(ic_bottom) * jb(ic_bottom) * PRM.RHOS * 1e-9;
             irow = write_body_row(irow, joint_part_label, '柱脚', ...
               jb(ic_bottom), W_jb);
           end

@@ -2,7 +2,7 @@ function fval = objective_lsr_xvar(xvar, com, options)
 %objective_lsr_xvar - 設計変数のみから目的関数を評価する
 %
 %   fval = objective_lsr_xvar(xvar, com, options) は、設計変数から
-%   断面寸法を写像し、対応する座標と柱分割を確定する。
+%   断面寸法を写像し、入力部材の積算用固定量から計算する。
 %   objective_lsr を実行して目的関数値を返す。写像済み断面を持たない
 %   境界で使用する。
 %
@@ -21,9 +21,7 @@ function fval = objective_lsr_xvar(xvar, com, options)
 %     - 関連関数: objective_lsr
 
 secdim = com.secmgr.findNearestSection(xvar, options);
-com = update_frame_data(secdim, com, options);
-fval = objective_lsr(secdim, com.secmgr, com.node, com.section, ...
-  com.member, com.floor);
+fval = objective_lsr(secdim, com.secmgr, com.steel_cost, com.section);
 
 return
 end

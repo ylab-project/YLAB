@@ -43,15 +43,12 @@ options.idphase = max_idphase;
 % 制約チェックで共有する（_xvar ラッパ内の再写像を避ける）
 secdim_ub = secmgr.findNearestSection(ub, options);
 secdim_lb = secmgr.findNearestSection(lb, options);
-com = update_frame_data(secdim_lb, com, options);
-flb = objective_lsr(secdim_lb, secmgr, com.node, com.section, ...
-  com.member, com.floor);
+flb = objective_lsr(secdim_lb, secmgr, com.steel_cost, com.section);
 com = update_frame_data(secdim_ub, com, options);
 % 初期解生成の部材情報と部材長を同じ上限評価モデルから取得する。
 lm = calc_member_length_from_node(com.node, ...
   [com.member.property.idnode1 com.member.property.idnode2]);
-fub = objective_lsr(secdim_ub, secmgr, com.node, com.section, ...
-  com.member, com.floor);
+fub = objective_lsr(secdim_ub, secmgr, com.steel_cost, com.section);
 f0 = (fub+flb)/2;
 
 % 上限断面の警告に使う部材・材料・検定位置を完全結果から取得する。

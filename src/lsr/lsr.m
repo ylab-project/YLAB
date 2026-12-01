@@ -80,8 +80,7 @@ end
 secdim = secmgr.findNearestSection(xvar, options);
 com = update_frame_data(secdim, com, options);
 cvec = analysis_constraint(xvar, secdim, com, options);
-fval = objective_lsr(secdim, secmgr, com.node, com.section, ...
-  com.member, com.floor);
+fval = objective_lsr(secdim, secmgr, com.steel_cost, com.section);
 cache = initialize_cache();
 save_cache(xvar, fval, cvec);
 if ~isempty(resume_rng_state)

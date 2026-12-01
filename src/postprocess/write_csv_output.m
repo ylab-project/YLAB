@@ -22,10 +22,6 @@ nlc = com.nlc;
 loadcase = com.loadcase;
 output = options.outputfile;
 secmgr = com.secmgr;
-section = com.section;
-member = com.member;
-node = com.node;
-floor = com.floor;
 
 % 断面関連
 secb = com.section.brace;
@@ -39,8 +35,8 @@ warn_result_diagnostics(com, result);
 
 % 最適解
 secdim = result.secdim;
-[fval, fdetail, cost] = objective_lsr(secdim, secmgr, node, ...
-  section, member, floor);
+[fval, fdetail, cost] = objective_lsr(secdim, secmgr, com.steel_cost, ...
+  com.section);
 
 % 初期解
 if ~isempty(options.x0)
@@ -379,9 +375,9 @@ for ilc = [PRM.EXP PRM.EXN PRM.EYP PRM.EYN]
 end
 
 %% 鉄骨数量
-[sch, scb] = write_cell_steel_cost_column(com, result);
+[sch, scb] = write_cell_steel_cost_column(com, result, cost);
 write_table(fout, '柱の部位ごと数量(鉄骨)', sch, scb);
-[sgh, sgb] = write_cell_steel_cost_girder(com, result);
+[sgh, sgb] = write_cell_steel_cost_girder(com, result, cost);
 write_table(fout, '大梁の部位ごと数量(鉄骨)', sgh, sgb, true);
 [sbh, sbb] = write_cell_steel_cost_brace(com, result, cost);
 write_table(fout, '鉛直ブレースの部位ごと数量(鉄骨)', sbh, sbb, true);
