@@ -19,17 +19,7 @@ function [xlist, xup, xdw, idvlist] = enumerateNeighborD( ...
 %     idvlist - 上下の候補行番号（up, dw）
 
 [vup, vdw] = obj.getNeighborD(xvar(idvar),idvar);
-nup = numel(vup);
-ndw = numel(vdw);
-xlist = repmat(xvar,nup+ndw,1);
-% 空の候補行は全変数幅の0行行列として返す。
-if ~isempty(xlist)
-  xlist(:,idvar) = [vup; vdw];
-end
-xup = xlist(1:nup,:);
-xdw = xlist(nup+1:end,:);
-idvlist.up = 1:nup;
-idvlist.dw = nup+1:nup+ndw;
+[xlist, xup, xdw, idvlist] = expandNeighborValues(xvar, idvar, vup, vdw);
 
 return
 end
