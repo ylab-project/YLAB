@@ -45,9 +45,8 @@ for ilist = 1:nlist_
       target_rows = find(isTarget);
       valid_rows = target_rows(valid_idx);
       valid_list_idx = idx_in_list(valid_idx);
-      % 材料IDは候補断面が属するサブリストの材料
-      idsub = obj.secList_.idsublist{ilist}(valid_list_idx);
-      idmat(valid_rows) = obj.secList_.idmaterial(idsub);
+      idmat(valid_rows) = obj.extractSectionListMaterialId( ...
+        ilist, valid_list_idx);
     end
   end
 end

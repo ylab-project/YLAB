@@ -348,10 +348,17 @@ else
   conhsmoothvar = [];
 end
 
+% 断面算定表の警告714と同じ座屈長さを製品の上限と比較する。
+is_brb = mtype == PRM.BRACE & mstype == PRM.BRB;
+conbrb = [];
+if coptions.consider_brb_buckling_length && any(is_brb)
+  conbrb = lmem.buckling(is_brb) ./ msprop.Lkmax(is_brb) - 1;
+end
+
 %% 制約値ベクトルの集約
 cvec = [gr; gs; cr; cs; bn; congdef; conwtg; conwtc; ...
-  conslr; conjbs; condrift; concgsr; congapstd; ...
-  conhgapvar; conhgapsec; condgapvar; conhsmoothvar; confa; confc]';
+  conslr; conjbs; condrift; concgsr; congapstd; conhgapvar; ...
+  conhgapsec; condgapvar; conhsmoothvar; confa; confc; conbrb]';
 if nargout<2
   return
 end
@@ -373,6 +380,11 @@ result.conlabel = {'梁曲げ応力', '梁せん断応力', '柱曲げ応力', .
   '層間変形', '柱梁耐力比', '断面規格', '梁せい差-呼称', ...
   '梁せい差-寸法', '柱外径', '梁せい分布', 'FA割合', 'FC割合'};
 
+if any(is_brb)
+  result.ncon(end + 1) = numel(conbrb);
+  result.conlabel{end + 1} = 'BRB座屈長さ';
+end
+
 %% 出力引数に応じた結果の設定
 if nargout==3
   restoration.slratio = slratio;
@@ -381,6 +393,7 @@ if nargout==3
   restoration.viy = viy;
   restoration.lbwfs = lbwfs;
   restoration.lmwfs = lmwfs;
+  restoration.lmbrb = lmem.buckling(is_brb);
   restoration.slr = slr;
 
   result.secdim = secdim;

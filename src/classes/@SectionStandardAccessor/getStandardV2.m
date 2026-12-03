@@ -1,21 +1,19 @@
 function val = getStandardV2(obj, idsList)
-% getStandardV2 - BRB断面のV2規格値を取得
+%getStandardV2 - 現在のフェーズで選べるBRBの公称断面積を取得する
 %
-% BRB（座屈拘束ブレース）断面リストのV2寸法規格値を取得する。
-% 規格で定められた実際の寸法値を返す。
+%   val = getStandardV2(obj, idsList) は、許容製品にある値を
+%   重複を除いて昇順に返す。
 %
-% 入力:
-%   idsList - 断面リストID（スカラー）
+%   入力引数:
+%     idsList - 断面リスト番号
 %
-% 出力:
-%   val - V2規格値の配列（1 x n）
-%         BRB以外の断面タイプの場合は空配列
+%   出力引数:
+%     val - 公称断面積 (cm²)の行ベクトル。BRB以外は空。
 
+val = [];
 if obj.secList_.section_type(idsList) == PRM.BRB
-  val = obj.secList_.getDimensionValues(idsList, ...
-    PRM.SECLIST_BRB_SUBTYPE, obj.idPhase_);
-else
-  val = [];
+  product = obj.getBrbProducts(idsList);
+  val = unique(product.Anominal)';
 end
 
 return

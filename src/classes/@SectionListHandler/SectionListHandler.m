@@ -79,7 +79,8 @@ classdef SectionListHandler < handle
     %----------------------------------------------------------------------
     function obj = registerList(obj, section_list_name, section_type, ...
         section_type_name, idlist, file_name, idmaterial, cost_factor, ...
-        cost_constant, design_stress_factor, isSN, idphase, type_name)
+        cost_constant, design_stress_factor, isSN, idphase, type_name, ...
+        material_names)
       %registerList 断面リストブロックの各行からリストファイルを読み込む
       %   入力引数:
       %     section_list_name - 断面リスト名 {nlist×1}（一意）
@@ -90,6 +91,7 @@ classdef SectionListHandler < handle
       %     idmaterial, cost_factor, cost_constant, design_stress_factor,
       %     isSN, idphase, type_name
       %                       - サブリストごとの入力値 [nsublist×1]
+      %     material_names - モデルに登録した材料名（省略時は全製品）
 
       % 断面リスト単位とサブリスト単位の入力値
       obj.name = section_list_name;
@@ -142,6 +144,15 @@ classdef SectionListHandler < handle
             end
           else
             list_sub.label = cellstr(num2str(label_));
+          end
+          if obj.section_type(i) == PRM.BRB
+            % 現行の耐震製品だけを断面リストに登録する。
+            list_sub.Anominal = get_ubb_nominal_area(list_sub.symbol);
+            isok = isok & ~isnan(list_sub.Anominal);
+            if nargin >= 14
+              % 解析材料が定義された芯材を探索対象にする。
+              isok = isok & ismember(list_sub.material, material_names);
+            end
           end
           list_sub = list_sub(isok,:);
           if isempty(list_sub)
@@ -272,4 +283,48 @@ classdef SectionListHandler < handle
       return
     end
   end
+end
+
+function area = get_ubb_nominal_area(symbol)
+%get_ubb_nominal_area - 現行耐震製品の記号から公称断面積を引く
+%
+%   area = get_ubb_nominal_area(symbol) は、日鉄標準部材表の
+%   中心鋼材の断面積を、該当する全サブ番号に割り当てる。
+%
+%   入力引数:
+%     symbol - SS7製品記号のセル配列 [n×1]
+%
+%   出力引数:
+%     area - 公称断面積 [n×1] (cm²)。対象外の製品記号はNaN。
+
+% 日鉄『アンボンドブレース』2025年9月版、耐震タイプNo.1～65。
+% 列は製品種別、系列番号、中心鋼材の断面積(cm²)、サブ番号の上限。
+list = [400 54 23 3; 400 72 31 3; 400 90 38 3; 400 108 46 3; ...
+  400 126 54 3; 400 144 61 3; 400 162 69 3; 400 180 77 3; ...
+  400 216 92 3; 400 253 108 3; 400 289 123 3; 400 325 138 3; ...
+  400 361 154 3; 400 397 169 3; 400 433 184 3; 400 470 200 3; ...
+  490 75 23 3; 490 100 31 3; 490 125 39 3; 490 150 46 3; 490 175 54 3; ...
+  490 200 62 3; 490 225 70 3; 490 250 77 3; 490 300 92 3; ...
+  490 350 108 3; 490 400 123 3; 490 450 139 3; 490 500 154 3; ...
+  490 550 170 3; 490 600 184 3; 490 650 200 3; 490 700 216 3; ...
+  490 750 231 3; 490 800 246 2; 490 850 262 3; 490 900 278 3; ...
+  385 200 52 3; 385 225 59 3; 385 250 65 3; 385 300 78 3; ...
+  385 350 91 3; 385 400 104 3; 385 450 117 3; 385 500 130 3; ...
+  385 550 143 3; 385 600 156 3; 385 650 169 3; 385 700 182 3; ...
+  385 750 195 3; 385 800 208 3; 385 850 221 3; 385 900 234 3; ...
+  385 950 247 2; ...
+  440 450 103 3; 440 500 114 3; 440 550 125 3; 440 600 137 3; ...
+  440 650 148 3; 440 700 160 3; 440 750 171 3; 440 800 182 3; ...
+  440 850 193 3; 440 900 205 3; 440 950 216 3];
+series = compose('UB%d-%03d', list(:, 1), list(:, 2));
+area = nan(size(symbol));
+for subtype = 1:max(list(:, 4))
+  rows = list(:, 4) >= subtype;
+  names = strcat(series(rows), sprintf('-%d(012508)', subtype));
+  [found, id] = ismember(symbol, names);
+  values = list(rows, 3);
+  area(found) = values(id(found));
+end
+
+return
 end

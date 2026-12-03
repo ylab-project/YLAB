@@ -18,7 +18,8 @@ ncon = result.ncon;
 label = result.conlabel;
 % 上限断面でも充足を保証できない耐力比・種別割合・幾何制約を除く。
 excluded_label = {'柱梁耐力比', '断面規格', '梁せい差-呼称', ...
-  '梁せい差-寸法', '柱外径', '梁せい分布', 'FA割合', 'FC割合'};
+  '梁せい差-寸法', '柱外径', '梁せい分布', 'FA割合', 'FC割合', ...
+  'BRB座屈長さ'};
 category_end = cumsum(ncon);
 category_start = category_end - ncon + 1;
 parts = {};

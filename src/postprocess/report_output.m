@@ -1,13 +1,14 @@
-function report_output(xvar, com, options)
+function report_output(xvar, com, options, secdim)
 %report_output - 確定断面を解析して帳票を出力する
 %
-%   report_output(xvar, com, options) は、
+%   report_output(xvar, com, options, secdim) は、
 %   確定断面を解析して帳票を出力する。
 %
 %   入力引数:
 %     xvar - 評価点の設計変数
 %     com - 架構・断面・材料を含む共通データ
 %     options - 解析・探索・出力のオプション
+%     secdim - CSVと同じ評価断面 [nsec×7]
 %
 %   出力引数:
 %     なし
@@ -29,7 +30,6 @@ set(0, 'defaultAxesFontSize', 9);
 set(0, 'defaultTextFontSize', 9);
 warning('off','MATLAB:print:ContentTypeImageSuggested');
 
-secdim = com.secmgr.findNearestSection(xvar, options);
 com = update_frame_data(secdim, com, options);
 
 % 計算の準備

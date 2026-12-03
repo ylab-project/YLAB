@@ -85,6 +85,7 @@ if ~isempty(xini)
   com.design.variable.value = xini(:);
 end
 secdim = com.secmgr.findNearestSection(com.design.variable.value, options);
+secdim = apply_initial_brb_sections(secdim, com);
 com = parse_steel_cost(com);
 com = update_frame_data(secdim, com, options);
 idm2n = [com.member.property.idnode1 com.member.property.idnode2];

@@ -36,10 +36,15 @@ ids2slist = SectionManager.getSectionListMapping(secdim);
 cf = secmgr.getSectionCostFactor(ids2slist);
 cc = secmgr.propertyCalculator.getSectionCostConstant(ids2slist);
 names = {'girder', 'column', 'brace', 'hbrace'};
+mass = calc_steel_unit_mass(secdim, secmgr, A);
 fval = 0;
 % 固定コストは入力部材の各区間に一度だけ計上する。
 % 通し指定による帳票集約と解析用の追加分割は計上数を変えない。
 if nargout >= 2
+  if nargout >= 3
+    idsec2mat = secmgr.propertyCalculator.extractSectionMaterialId( ...
+      ids2slist);
+  end
   fdetail.weight = 0;
   fdetail.weight_sublist = zeros(secmgr.getNumSectionSubList, 1);
   fdetail.cost_sublist = zeros(secmgr.getNumSectionSubList, 1);
@@ -52,9 +57,7 @@ end
 for i = 1:numel(names)
   name = names{i};
   idsec = steel_cost.(name).idsec;
-  Am = A(idsec);
-  Am(secmgr.idsec2stype(idsec) == PRM.RCRS) = 0;
-  weight = Am .* lm.(name) * PRM.RHOS * 1e-9;
+  weight = mass(idsec) .* lm.(name);
   value = cf(idsec) .* weight + cc(idsec);
   fval = fval + sum(value);
   if nargout >= 2
@@ -71,11 +74,13 @@ for i = 1:numel(names)
       idsub(idsec(ids), 1), value(ids, 1), size(fdetail.cost_sublist));
   end
   if nargout >= 3
+    Am = A(idsec);
+    Am(secmgr.idsec2stype(idsec) == PRM.RCRS) = 0;
     part = struct('idsec', idsec, 'idmat', zeros(size(idsec)), ...
       'A', Am, 'lm', lm.(name), 'weight', weight, 'cost', value);
     % 材料番号は断面リストに属する鋼材だけに設定する。
     ids = secmgr.idsec2stype(idsec) ~= PRM.RCRS & idsub(idsec) > 0;
-    part.idmat(ids) = secmgr.secList.idmaterial(idsub(idsec(ids)));
+    part.idmat(ids) = idsec2mat(idsec(ids));
     part.idsec(~ids) = 0;
     part.weight(~ids) = 0;
     cost.(name) = part;

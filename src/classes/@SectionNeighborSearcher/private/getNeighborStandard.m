@@ -2,18 +2,18 @@ function [vup, vdw] = getNeighborStandard(obj, value, idvar, vtype)
 %getNeighborStandard - 規格値から上下1段の候補を取得する
 %
 %   [vup, vdw] = getNeighborStandard(obj, value, idvar, vtype) は、
-%   対象変数の断面リストからB・V1・V2の規格値を集め、
-%   現在値に隣接する上下1段の候補を返す。Bには公称幅を使う。
+%   対象変数の断面リストから候補値を集め、材料は全選択肢、
+%   公称幅と公称断面積は現在値に隣接する上下1段の候補を返す。
 %
 %   入力引数:
 %     obj - 断面の近傍を探索するクラス
-%     value - 現在の変数値
+%     value - 現在の変数値（面積の近傍では材料を含む設計変数）
 %     idvar - 変更する設計変数の番号（空なら候補なし）
 %     vtype - B・V1・V2を表す変数種別
 %
 %   出力引数:
-%     vup - 上側の候補値 [nup×1]（0または1行）
-%     vdw - 下側の候補値 [ndw×1]（0または1行）
+%     vup - 上側の候補値 [nup×1]
+%     vdw - 下側の候補値 [ndw×1]
 
 vup = zeros(0, 1);
 vdw = zeros(0, 1);
@@ -52,11 +52,30 @@ for i = 1:numel(idslist)
     case PRM.BRB_V1
       values{i} = obj.standardAccessor_.getStandardV1(idslist(i));
     case PRM.BRB_V2
-      values{i} = obj.standardAccessor_.getStandardV2(idslist(i));
+      p = obj.standardAccessor_.getBrbProducts(idslist(i));
+      sel = istarget & idsec2var(:, idim) == idvar & ...
+        obj.idMapper_.idSectionList == idslist(i);
+      materials = value(idsec2var(sel, PRM.SECDIM_BRB_V1));
+      values{i} = p.Anominal(ismember(p.dimension(:, ...
+        PRM.SECLIST_BRB_PRODUCT), materials));
   end
   values{i} = values{i}(:);
 end
 vset = unique(vertcat(values{:}));
+if vtype == PRM.BRB_V1
+  % 共通材料はすべての対象リストで選択可能なものに限る。
+  for i = 1:numel(values)
+    vset = intersect(vset, values{i});
+  end
+  vup = vset(vset > value);
+  vdw = flipud(vset(vset < value));
+  return
+elseif vtype == PRM.BRB_V2
+  value = value(idvar);
+  vup = vset(find(vset > value, 1));
+  vdw = vset(find(vset < value, 1, 'last'));
+  return
+end
 
 % 現在値の上下1段を選び、リストの端では片側を空にする。
 idst_cur = find(vset == value);

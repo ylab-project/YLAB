@@ -1,14 +1,14 @@
-function idmat = extractSectionListMaterialId(obj, idslist)
+function idmat = extractSectionListMaterialId(obj, idslist, rows)
 %extractSectionListMaterialId 断面リスト全体の材料ID配列を取得
-%   idmat = extractSectionListMaterialId(obj, idslist) は、
-%   指定された断面リストID内の全断面の材料ID配列を返します。
+%   idmat = extractSectionListMaterialId(obj, idslist, rows) は、
+%   指定された断面リストID内の断面の材料ID配列を返します。
 %
 %   入力引数:
 %     idslist - 断面リストID (スカラー整数、1～nlist)
+%     rows    - 断面リスト内の行番号 [n×1]。省略時は全行
 %
 %   出力引数:
-%     idmat - 材料ID配列 [nsecOfList×1]
-%             nsecOfList: 断面リスト内の断面数
+%     idmat - 材料ID配列 [n×1]
 %
 %   例:
 %     idmat = calc.extractSectionListMaterialId(3);
@@ -23,8 +23,16 @@ if isempty(obj.secList_)
     'secListが初期化されていません');
 end
 
-% 候補断面ごとに、属するサブリストの材料IDを引く
-idmat = obj.secList_.idmaterial(obj.secList_.idsublist{idslist});
+if nargin < 3
+  rows = (1:numel(obj.secList_.idsublist{idslist}))';
+end
+if obj.secList_.section_type(idslist) == PRM.BRB
+  % 芯材の材料は選んだ製品行からモデルの材料定義に対応付ける。
+  product = obj.secList_.list{idslist};
+  [~, idmat] = ismember(product.material(rows), obj.material.name);
+else
+  idmat = obj.secList_.idmaterial(obj.secList_.idsublist{idslist}(rows));
+end
 
 return
 end

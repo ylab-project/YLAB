@@ -18,13 +18,27 @@ inisecb = com.section.initial.brace;    % 入力ブレース断面テーブル
 secg = com.section.girder;              % 梁断面グループ
 secc = com.section.column;              % 柱断面グループ
 secb = com.section.brace;               % ブレース断面グループ
-secdim = com.secmgr.dimension;          % 断面寸法配列（出力用）
+secdim = com.secmgr.dimension;          % 入力の断面寸法
+secdim(:, PRM.MAPPED_SECDIM_SECTION) = 0;   % 製品行は仮定断面で確定
 idsg2s = secg.idsec;                    % 梁グループ→断面マネージャID
 idsc2s = secc.idsec;                    % 柱グループ→断面マネージャID
 idsb2s = secb.idsec;                    % ブレース→断面マネージャID
 
+secdim = apply_initial_brb_sections(secdim, com);
+is_brb = com.secmgr.idsec2stype == PRM.BRB;
+if any(is_brb)
+  % 仮定製品の指定がない断面には入力の材料・目標面積を使う。
+  ids = find(is_brb & secdim(:, PRM.MAPPED_SECDIM_SECTION) == 0);
+  vars = com.secmgr.idsec2var(ids, 1:2);
+  secdim(ids, 1:2) = reshape(com.design.variable.value(vars), [], 2);
+end
 if isempty(inisecc) || isempty(inisecg)
   xini = [];
+  if any(is_brb)
+    reps = com.secmgr.idrepbrbs2sec;
+    xini = com.secmgr.neighborSearcher.findNearestXvarofBrb( ...
+      secdim(reps, :), com.design.variable.value, options);
+  end
   return
 end
 
@@ -71,12 +85,6 @@ for i=1:nb
   idsb = find(matches(name, ininames{i}));
   ids = idsb2s(idsb);
   switch secb.type(idsb)
-    case PRM.BRB
-      % 座屈拘束ブレース: TYPE-Aw(Ap/Aw) → [type, Aw, Ap, Aw] を抽出
-      sss = textscan(inisecb.dimension{i}, '%s %f %f %f', ...
-        'Delimiter', {'-', '(', ')'});
-      ubb_type = PRM.get_id_ubb_type(sss{1});
-      secdim(ids,1:4) = [ubb_type sss{2} sss{3} sss{4}];
     case {PRM.HSR, PRM.BHSR}
       % 円形鋼管: 記号-Dxt → [D, t] を抽出
       ch = inisecb.dimension{i};
@@ -97,7 +105,7 @@ for i=1:nb
   end
 end
 
-% 断面寸法を設計変数に変換
+% 指定製品の寸法から探索用の初期値を求める。
 xini = com.secmgr.findNearestXvar(secdim, options);
 
 return

@@ -184,7 +184,7 @@ classdef CommonOption
     % 3操作終了後から毎段残す経路の割合（1なら全経路）
     fusion_keep_ratio (1,1) double {mustBePositive, mustBeReal, ...
       mustBeLessThanOrEqual(fusion_keep_ratio, 1)} = 0.70
-    % 2操作目だけH・Dに限定し、有効候補がなければ全種別へ戻す。
+    % 2操作目だけH・D・公称断面積に限定し、有効候補がなければ全種別へ戻す。
     do_fusion_second_hd (1,1) logical = true
     % 全試行断面に一致する最良候補でチェーンの延伸を止める。
     do_fusion_section_pruning (1,1) logical = false

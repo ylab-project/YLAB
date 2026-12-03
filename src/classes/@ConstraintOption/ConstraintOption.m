@@ -6,6 +6,7 @@ classdef ConstraintOption
     consider_girder_deflection (1,1) logical = true
     consider_section_wt_ratio (1,1) logical = true
     consider_group_rank (1,1) logical = false
+    consider_brb_buckling_length (1,1) logical = true
     consider_slenderness_ratio (1,1) logical = true
     consider_joint_bearing_strength (1,1) logical = true
     consider_joint_strength_ratio (1,1) logical = true
@@ -106,6 +107,8 @@ classdef ConstraintOption
             if ~ismissing(alfa)
               coptions.alfa_section_wt_ratio = alfa;
             end
+          case 'BRB座屈長さ'
+            coptions.consider_brb_buckling_length = (data{i,2}=='Y');
           case {'細長比', '保有耐力横補剛'}
             coptions.consider_slenderness_ratio = (data{i,2}=='Y');
             if ~ismissing(alfa)

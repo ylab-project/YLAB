@@ -32,7 +32,7 @@ switch vtype_id
   case PRM.BRB_V1
     [vup, vdw] = obj.getNeighborBrbV1(xvar(idvar), idvar);
   case PRM.BRB_V2
-    [vup, vdw] = obj.getNeighborBrbV2(xvar(idvar), idvar);
+    [vup, vdw] = obj.getNeighborBrbV2(xvar, idvar);
 end
 
 return

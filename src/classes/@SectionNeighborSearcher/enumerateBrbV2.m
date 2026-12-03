@@ -16,7 +16,7 @@ function [xlist, xup, xdw, idvlist] = enumerateBrbV2(obj, xvar, idvar, ~)
 %     xdw     - 下側の候補行 [ndw×nx]
 %     idvlist - 上下の候補行番号（up, dw）
 
-[vup, vdw] = obj.getNeighborBrbV2(xvar(idvar), idvar);
+[vup, vdw] = obj.getNeighborBrbV2(xvar, idvar);
 [xlist, xup, xdw, idvlist] = expandNeighborValues(xvar, idvar, vup, vdw);
 
 return

@@ -34,7 +34,23 @@ xopt = [];
 if ~isempty(options.matfile)
   resume = load(options.matfile);
   validate_resume_variables();
+  if any(secmgr.idsec2stype == PRM.BRB)
+    validate_brb_history(resume);
+  end
   resume.history = ensure_lsr_history_info(resume.history);
+end
+
+% 保存先の履歴ファイルに既存の履歴がある場合は、探索の前に
+% 探索変数の形式を確認する。
+if any(secmgr.idsec2stype == PRM.BRB) && isfile(options.historyfile)
+  names = who('-file', options.historyfile);
+  if any(ismember(names, {'history', 'x0', 'xopt'}))
+    marker = struct;
+    if ismember('brb_format', names)
+      marker = load(options.historyfile, 'brb_format');
+    end
+    validate_brb_history(marker);
+  end
 end
 
 % 初期ペナルティ係数
@@ -134,6 +150,9 @@ return
     if isempty(trials)
       trial_filename = options.historyfile;
       trials = matfile(trial_filename, 'Writable', true);
+      if any(secmgr.idsec2stype == PRM.BRB)
+        trials.brb_format = PRM.BRB_SOLUTION_FORMAT;
+      end
     end
     n1 = max(options.iter_set);
     n2 = max_idphase;
@@ -375,4 +394,25 @@ return
 
     return
   end
+end
+
+function validate_brb_history(data)
+%validate_brb_history - BRBを含む再開履歴の探索変数形式を確認する
+%
+%   validate_brb_history(data) は、旧形式の降伏軸力とサブ番号を
+%   材料と公称断面積として読む前に停止する。
+%
+%   入力引数:
+%     data - 履歴から読み込んだ変数
+%
+%   出力引数:
+%     なし
+
+if ~isfield(data, 'brb_format') || ~isequal(data.brb_format, ...
+    PRM.BRB_SOLUTION_FORMAT)
+  error('YLAB:Input:BrbHistoryFormat', ...
+    'BRB履歴に材料・公称断面積の形式識別情報がありません');
+end
+
+return
 end

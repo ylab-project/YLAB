@@ -50,11 +50,39 @@ secmgr.createConstraintValidator(secList, secmgr.standardAccessor, ...
   idMapper, com.column_base_list);
 
 % SectionNeighborSearcher初期化
+brb_length = [];
+if any(com.section.property.type == PRM.BRB)
+  brb_length = @(secdim, opt) calc_brb_length(secdim, com, opt);
+end
 secmgr.createNeighborSearcher(com.Hgap.idvar, com.Hgap.idsec, options, ...
   idMapper, secmgr.standardAccessor, secmgr.constraintValidator, ...
-  com.section.property.dimension);
+  com.section.property.dimension, brb_length);
 
 % 全構成要素の生成後に現在フェーズ用検索配列を初期化
 secmgr.idphase = idphase;
+return
+end
+
+
+function lengths = calc_brb_length(secdim, com, options)
+%calc_brb_length - 候補の幾何形状から断面別の最大座屈長さを求める
+%
+%   lengths = calc_brb_length(secdim, com, options) は、
+%   柱の分割と節点位置を候補断面に合わせて更新する。
+%
+%   入力引数:
+%     secdim - 候補断面寸法 [nsec×7]
+%     com - 入力時の架構データ
+%     options - 部材端位置の設定
+%
+%   出力引数:
+%     lengths - 各断面を使う鉛直ブレースの最大座屈長さ (mm)
+
+com = update_frame_data(secdim, com, options);
+lm = calc_brace_buckling_length(com.member, com.node, com.section, ...
+  secdim, options);
+idsec = com.section.brace.idsec(com.member.brace.idsecb);
+lengths = accumarray(idsec, lm, [com.nsec 1], @max, 0);
+
 return
 end

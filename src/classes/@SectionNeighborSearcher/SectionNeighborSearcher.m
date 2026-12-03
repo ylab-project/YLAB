@@ -18,6 +18,7 @@ properties (SetAccess = private)
   idMapper_    % IDマッピングオブジェクト
   standardAccessor_ % 標準値アクセサオブジェクト
   constraintValidator_ % 制約検証オブジェクト
+  brbLength_   % 候補の断面別座屈長さを返す関数
   dimension_   % 全断面のdimension配列（初期化時に設定）
 
   idvar2wfsCell_   % 変数ID→WFS断面リスト {nxvar×1} cell配列
@@ -40,10 +41,12 @@ end
 methods
   %% コンストラクタ
   function obj = SectionNeighborSearcher(idHgap2var, idHgap2sec, ...
-    options, idMapper, standardAccessor, constraintValidator, dimension)
+    options, idMapper, standardAccessor, constraintValidator, ...
+    dimension, brb_length)
   %SectionNeighborSearcher コンストラクタ
   %   obj = SectionNeighborSearcher(idHgap2var, idHgap2sec, options,
-  %     idMapper, standardAccessor, constraintValidator, dimension) は、
+  %     idMapper, standardAccessor, constraintValidator, dimension,
+  %     brb_length) は、
   %   近傍断面探索オブジェクトを作成します。
   %
   %   入力引数:
@@ -56,6 +59,8 @@ methods
   %     standardAccessor - 標準値アクセサオブジェクト
   %     constraintValidator - 制約検証オブジェクト
   %     dimension  - 全断面のdimension配列
+  %     brb_length - 断面寸法から断面別の最大座屈長さを返す関数。
+  %                  省略時は空
   
   % 引数の設定
   obj.idHgap2var_ = idHgap2var;
@@ -65,6 +70,9 @@ methods
   obj.standardAccessor_ = standardAccessor;
   obj.constraintValidator_ = constraintValidator;
   obj.dimension_ = dimension;
+  if nargin >= 8
+    obj.brbLength_ = brb_length;
+  end
 
   % 変数→断面マッピングを事前計算
   obj.computeVariableToSectionMappings();
@@ -99,15 +107,14 @@ methods
   %     Hgap    - 梁せい差 [ngap×1]
   
   % 元の関数を呼び出し
-  [conhgap, Hgap] = calc_girder_height_gap_var(...
-    xvar, obj.idHgap2var, obj.options);
+  [conhgap, Hgap] = calc_girder_height_gap_var(xvar, obj.idHgap2var, ...
+    obj.options);
   
   return
   end
   
   %% 梁せい差計算（断面寸法ベース）
-  function [conhgapsec, Hgapsec] = ...
-    calcHeightGapFromSection(obj, secdim)
+  function [conhgapsec, Hgapsec] = calcHeightGapFromSection(obj, secdim)
   %calcHeightGapFromSection 断面寸法から梁せい差を計算
   %   [conhgapsec, Hgapsec] = calcHeightGapFromSection(obj, secdim) は、
   %   断面寸法から梁せい差と制約値を計算します。
@@ -161,8 +168,8 @@ methods (Access = private)
         idvar = uniqueVars(i);
         if idvar > 0 && idvar <= nxvar
           % この変数IDに対応するWFS断面を計算
-          idwfs = unique(idrepwfs2wfs(...
-            idwfs2repwfs(idwfs2x(:,idim) == idvar)));
+          idwfs = unique(idrepwfs2wfs(idwfs2repwfs( ...
+            idwfs2x(:,idim) == idvar)));
           obj.idvar2wfsCell_{idvar} = idwfs;
         end
       end
@@ -185,8 +192,8 @@ methods (Access = private)
         idvar = uniqueVars(i);
         if idvar > 0 && idvar <= nxvar
           % この変数IDに対応するHSS断面を計算
-          idhss = unique(idrephss2hss(...
-            idhss2rephss(idhss2x(:,idim) == idvar)));
+          idhss = unique(idrephss2hss(idhss2rephss( ...
+            idhss2x(:,idim) == idvar)));
           obj.idvar2hssCell_{idvar} = idhss;
         end
       end

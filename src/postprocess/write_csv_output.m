@@ -14,14 +14,25 @@ function [result, com] = write_csv_output(xvar, com, options)
 %     result  - 解析結果構造体
 %     com     - 出力断面の座標と部材対応を持つ共通データ
 
-secdim = com.secmgr.findNearestSection(xvar, options);
+% 「仮定」の断面は、入力の仮定断面から求めた設計変数で選ぶ。
+% 座屈拘束ブレースには入力で指定した製品を割り当てる。
+secmgr = com.secmgr;
+secdim0 = secmgr.findNearestSection(com.design.variable.value, options);
+secdim0 = apply_initial_brb_sections(secdim0, com);
+% 保存解を指定しないCHECKで、評価する設計変数が入力の仮定断面から
+% 求めた値と同じ場合は、指定製品を含む仮定断面をそのまま評価する。
+if strcmp(options.exemode, 'CHECK') && isempty(options.solutionfile) ...
+    && isequal(xvar(:), com.design.variable.value(:))
+  secdim = secdim0;
+else
+  secdim = secmgr.findNearestSection(xvar, options);
+end
 com = update_frame_data(secdim, com, options);
 
 %% 計算の準備
 nlc = com.nlc;
 loadcase = com.loadcase;
 output = options.outputfile;
-secmgr = com.secmgr;
 
 % 断面関連
 secb = com.section.brace;
@@ -37,13 +48,6 @@ warn_result_diagnostics(com, result);
 secdim = result.secdim;
 [fval, fdetail, cost] = objective_lsr(secdim, secmgr, com.steel_cost, ...
   com.section);
-
-% 初期解
-if ~isempty(options.x0)
-  secdim0 = secmgr.findNearestSection(options.x0, options);
-else
-  secdim0 = [];
-end
 
 [fout, msg] = fopen(output, 'w+', 'native', 'Shift_JIS');
 if fout == -1
@@ -65,6 +69,9 @@ write_csv_optimization_problem(com, result, options, fval, cvec, fout);
 
 %% 設計変数
 fprintf(fout, '\n\nname=設計変数,\n');
+if any(secmgr.idsec2stype == PRM.BRB)
+  fprintf(fout, '%s\n', PRM.BRB_SOLUTION_FORMAT);
+end
 fprintf(fout, '%g,%g,%g,%g,%g,%g,%g,%g,%g,%g,\n', xvar);
 if mod(numel(xvar), 10) ~= 0
   fprintf(fout, '\n');
@@ -72,6 +79,9 @@ end
 
 %% 設計変数
 fprintf(fout, '\n\nname=設計変数(初期解),\n');
+if any(secmgr.idsec2stype == PRM.BRB)
+  fprintf(fout, '%s\n', PRM.BRB_SOLUTION_FORMAT);
+end
 fprintf(fout, '%g,%g,%g,%g,%g,%g,%g,%g,%g,%g,\n', options.x0);
 if mod(numel(options.x0), 10) ~= 0
   fprintf(fout, '\n');

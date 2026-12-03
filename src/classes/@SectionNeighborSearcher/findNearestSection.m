@@ -11,6 +11,8 @@ function [secdim, id, selection_info] = findNearestSection( ...
 %     xvar          - 設計変数ベクトル [1×nxvar]
 %     options       - 共通オプション
 %     initial_guess - 直前の写像結果（.x、.secdim）。省略可能
+%                     .brb_length を持つ場合は、断面別の座屈長さ
+%                     [nsec×1] (mm) を固定して製品を選ぶ
 %
 %   出力引数:
 %     secdim - 断面寸法配列 [nsec×7]
@@ -107,12 +109,7 @@ for idslist = 1:nlist
       id.section(is_target) = id_temp.section(is_target_hss);
 
     case PRM.BRB
-      is_target_brbs = (idbrbs2slist == idslist);
-      [secbrb, ~, id_temp] = obj.findNearestSectionBrb( ...
-        xvar, idslist, options);
-      secdim(is_target, 1:4) = secbrb(is_target_brbs, 1:4);
-      id.slist(is_target) = id_temp.slist(is_target_brbs);
-      id.section(is_target) = id_temp.section(is_target_brbs);
+      continue
 
     case PRM.HSR
       is_target_hsr = (idhsr2slist == idslist);
@@ -146,9 +143,81 @@ for idslist = 1:nlist
   end
 end
 
+% 柱・梁の寸法確定後に同一製品を使う部材群のサブ番号を選ぶ。
+if ~isempty(idbrbs2slist)
+  if isfield(initial_guess, 'brb_length')
+    lengths = initial_guess.brb_length;
+  else
+    lengths = obj.brbLength_(secdim, options);
+  end
+  for idslist = reshape(unique(idbrbs2slist), 1, [])
+    is_target = idSectionList == idslist;
+    is_brb = idbrbs2slist == idslist;
+    [secbrb, selected] = select_brb_sections(id_mapper, ...
+      obj.standardAccessor_, xvar, idslist, lengths);
+    secdim(is_target, 1:4) = secbrb(is_brb, :);
+    id.slist(is_target) = selected.slist(is_brb);
+    id.section(is_target) = selected.section(is_brb);
+  end
+end
+
 % 断面リストIDと断面IDを付加
 secdim(:, PRM.MAPPED_SECDIM_SLIST) = id.slist;
 secdim(:, PRM.MAPPED_SECDIM_SECTION) = id.section;
+
+return
+end
+
+function [brbsec, id] = select_brb_sections(mapper, accessor, xvar, ...
+  idslist, lengths)
+%select_brb_sections - 材料と目標面積から幾何形状に合う製品を選ぶ
+%
+%   [brbsec, id] = select_brb_sections(mapper, accessor, xvar,
+%   idslist, lengths) は、同じ代表断面に同じ製品を割り当てる。
+%
+%   入力引数:
+%     mapper - 断面と変数の対応
+%     accessor - 現行フェーズの製品表
+%     xvar - 設計変数（材料ID、公称断面積 cm²）
+%     idslist - 断面リスト番号
+%     lengths - 断面別の最大座屈長さ (mm)
+%
+%   出力引数:
+%     brbsec - BRB断面ごとの製品寸法
+%     id - 製品のリスト番号と元の製品表の行番号
+
+group = mapper.idbrbs2repbrbs;
+isec = find(mapper.idsec2shape == PRM.BRB);
+replist = mapper.idbrbs2slist(mapper.idrepbrbs2brbs);
+vars = mapper.idrepbrbs2var;
+[product, rows] = accessor.getBrbProducts(idslist);
+material = product.dimension(:, PRM.SECLIST_BRB_PRODUCT);
+repbrbs = zeros(mapper.nrepbrbs, 4);
+selected = zeros(mapper.nrepbrbs, 1);
+for k = reshape(find(replist == idslist), 1, [])
+  % 共有材料の許容集合は対応する全断面リストの共通部分となる。
+  allowed = unique(material);
+  others = setdiff(mapper.getIdSlistofVar(vars(k, 1)), idslist);
+  for other = reshape(others, 1, [])
+    allowed = intersect(allowed, accessor.getStandardV1(other));
+  end
+  if isempty(allowed)
+    error('YLAB:Input:BrbMaterial', ...
+      '材料変数%dに共通するBRB製品がありません', vars(k, 1));
+  end
+  [~, j] = min(abs(allowed - xvar(vars(k, 1))));
+  indices = find(material == allowed(j));
+  p = product(indices, :);
+  Lk = max(lengths(isec(group == k)));
+  j = select_brb_product(p.Anominal, p.dimension(:, ...
+    PRM.SECLIST_BRB_SUBTYPE), p.Lkmax, xvar(vars(k, 2)), Lk);
+  row = indices(j);
+  repbrbs(k, :) = product.dimension(row, :);
+  selected(k) = rows(row);
+end
+brbsec = repbrbs(group, :);
+id.slist = idslist * (replist(group) == idslist);
+id.section = selected(group);
 
 return
 end

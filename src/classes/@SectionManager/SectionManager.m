@@ -1752,7 +1752,7 @@ classdef SectionManager < handle
       %     secmgr - 断面管理オブジェクト
       %     xvar - 設計変数ベクトル [nxvar×1]
       %     idslist - 断面リストID (スカラー)
-      %     options - オプション構造体（BRBでは未使用）
+      %     options - 座屈長さと断面選定の設定
       %
       %   出力引数:
       %     brbsec - BRB断面寸法 [nbrbs×4]

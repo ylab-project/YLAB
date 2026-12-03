@@ -155,9 +155,10 @@ classdef PRM
     HSR_T = 208           % 板厚(t)
 
     %% 座屈拘束ブレース変数
-    % UBBの場合: V1=タイプ, V2=降伏軸力, V3=枝番, V4=新旧番号
-    BRB_V1 = 301          % タイプ
-    BRB_V2 = 302          % 降伏軸力
+    % UBBの場合: V1=製品種別ID, V2=公称断面積, V3=枝番, V4=新旧番号
+    BRB_SOLUTION_FORMAT = 'YLAB-BRB-material-area-v1'
+    BRB_V1 = 301          % 芯材の材料に対応する製品種別ID
+    BRB_V2 = 302          % 系列の公称断面積 (cm²)
     BRB_V3 = 303          % 枝番
     BRB_V4 = 304          % 新旧番号
 
@@ -193,7 +194,7 @@ classdef PRM
     
     %% 断面リストデータの列インデックス（BRB断面用）
     % getSectionDimensionで取得される断面リストのBRBデータ構造
-    SECLIST_BRB_PRODUCT = 1    % 製品番号（101400=UB400, 101490=UB490）
+    SECLIST_BRB_PRODUCT = 1    % UB製品種別ID
     SECLIST_BRB_NY = 2         % 降伏軸力 [tonf]
     SECLIST_BRB_SUBTYPE = 3    % サブ番号（1,2,3等）
     SECLIST_BRB_WEIGHT = 4     % 単位重量 [N/mm]
@@ -216,6 +217,8 @@ classdef PRM
     %% UB種別
     UB400 = 101400
     UB490 = 101490
+    UB385 = 101385
+    UB440 = 101440
     
     %% ブレース種別
     BRACE_TENSION = 1001              % 引張のみ
@@ -638,10 +641,10 @@ classdef PRM
     %   ブレースの種別文字列を数値IDに変換する。
     %
     %   入力引数:
-    %     char_ubb_type - UBB種別文字列のセル配列 ({'UB400','UB490'})
+    %     char_ubb_type - 耐震タイプの製品種別名のセル配列
     %
     %   出力引数:
-    %     ubb_type - UBB種別ID配列 (PRM.UB400, PRM.UB490, PRM.OTS)
+    %     ubb_type - UB製品種別ID配列。空欄はPRM.OTS、未定義はNaN。
     %
     %   例:
     %     ids = PRM.get_id_ubb_type({'UB400', 'UB490'})
@@ -658,6 +661,10 @@ classdef PRM
             ubb_type(i) = PRM.UB400;
           case 'UB490'
             ubb_type(i) = PRM.UB490;
+          case 'UB385'
+            ubb_type(i) = PRM.UB385;
+          case 'UB440'
+            ubb_type(i) = PRM.UB440;
           case ''
             ubb_type(i) = PRM.OTS;
         end
