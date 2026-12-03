@@ -693,8 +693,8 @@ Ncn = superpose_design_force(Ncn0, lcdir);
 nomgc.Ncn = squeeze(Ncn);
 
 %% 許容応力度計算用の係数算定
-[C, ~] = calc_modified_C(rs, M0, lm, lbng, nomgc.xc, ...
-  idm2mg, is_through_girder, idmeg, Mc);
+C = calc_modified_C(rs, M0, lm, lbng, nomgc.xc, idm2mg, ...
+  is_through_girder, idmeg);
 Cng = calc_modified_Cng(rs, M0, lm, nomgc, idm2mg, is_through_girder, ...
   idmeg);
 % 名目柱の修正係数C（H形鋼柱の強軸まわりの許容曲げ応力度に用いる）
