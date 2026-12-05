@@ -194,6 +194,8 @@ for i=1:size(data,1)
       options.do_fusion_second_hd = (data{i,2}=='Y');
     case 'do_fusion_section_cache'
       options.do_fusion_section_cache = (data{i,2}=='Y');
+    case 'do_fusion_primitive_cache'
+      options.do_fusion_primitive_cache = (data{i,2}=='Y');
     case 'do_fusion_section_pruning'
       options.do_fusion_section_pruning = (data{i,2}=='Y');
     case 'do_parallel'

@@ -190,6 +190,9 @@ classdef CommonOption
     do_fusion_section_pruning (1,1) logical = false
     % 断面単位の写像と計算を一括再利用する。延伸の打切りとは独立。
     do_fusion_section_cache (1,1) logical = true
+    % 現在点で単独操作を試した結果を、同じ断面や制約行に関わる操作が
+    % 経路にない試行で再利用する。
+    do_fusion_primitive_cache (1,1) logical = true
     max_num_restoration_seed (1,1) double {mustBePositive, ...
       mustBeInteger} = 10
     max_num_restoration_candidate (1,1) double {mustBePositive, ...
