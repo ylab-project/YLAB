@@ -54,38 +54,21 @@ consider_joint_bearing_strength = copts.consider_joint_bearing_strength;
 secmgr.idphase = options.idphase;
 com = prepare_lsr_worker_com(com, options.do_parallel);
 
-resume_rng_state = [];
-if ~isempty(history)
-  resume_rng_state = rng;
-end
-
 % LSFRは初期値・前フェーズの採用値を保持して断面を選ぶ。
 x0 = xvar;
 if is_pure_lsr
   secdim = secmgr.findNearestSection(xvar, options);
   xvar = secmgr.findNearestXvar(secdim, options);
 end
-if do_restration
-  % xvar_ = restore_girder_height_gap(xvar, secdim, secmgr, options);
-  xvar_ = restore_girder_height_gap_ip(xvar, 0, secmgr, isvar, options);
-  if size(xvar_,1)>1
-    id = randi(size(xvar_,1));
-    xvar = xvar_(id,:);
-  end
-end
 
 % 制約評価（構造解析）
-% restoration 後の xvar に対応する断面を1回だけ写像し、制約評価と
-% 目的関数評価で共有する（_xvar ラッパ内の二重写像を避ける）
+% 初期点の断面を制約評価と目的関数評価で共有する。
 secdim = secmgr.findNearestSection(xvar, options);
 com = update_frame_data(secdim, com, options);
 cvec = analysis_constraint(xvar, secdim, com, options);
 fval = objective_lsr(secdim, secmgr, com.steel_cost, com.section);
 cache = initialize_cache();
 save_cache(xvar, fval, cvec);
-if ~isempty(resume_rng_state)
-  rng(resume_rng_state);
-end
 
 % --- パラメータ設定 ---
 tau = options.tau;

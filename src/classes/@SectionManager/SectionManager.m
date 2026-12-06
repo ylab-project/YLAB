@@ -933,20 +933,6 @@ classdef SectionManager < handle
       %     idslist - 断面リストID配列 [1×n]
       idslist = secmgr.idMapper_.getIdSlistofVar(idvar);
     end
-    function vset = getNominalValueSetofVar(secmgr, idvar)
-      %getNominalValueSetofVar - 変数の公称値セットを取得
-      %
-      %   vset = getNominalValueSetofVar(secmgr, idvar)
-      %
-      %   入力引数:
-      %     secmgr - 断面管理オブジェクト
-      %     idvar - 変数ID (スカラー整数)
-      %
-      %   出力引数:
-      %     vset - 公称値セット [n×1] 配列
-      vset = secmgr.standardAccessor.getNominalValueSetofVar(idvar, ...
-        secmgr.idMapper_, secmgr.idsec2var);
-    end
 
     %% ConstraintValidatorへの委譲（制約関連）
     % 上下限値取得（全断面リストの統合値）
