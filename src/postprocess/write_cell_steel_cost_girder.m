@@ -71,9 +71,9 @@ for i = 1:nstory
       % L, W' を全要素で合算
       L_ = 0; W_t = 0;
       for j = 1:ncol_
-        idm = ids(j);
-        L_ = L_ + lm_cost(idm) * 1e-3;
-        W_t = W_t + cost.girder.weight(idm);
+        ig = ids(j);
+        L_ = L_ + lm_cost(ig) * 1e-3;
+        W_t = W_t + cost.girder.weight(ig);
       end
 
       sl = secmgr.secList.list{idslist};

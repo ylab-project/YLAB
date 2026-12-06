@@ -75,7 +75,9 @@ c.joint_top = prepare_joint(idg2, idg, level, mc, com);
 % 梁: 標準系の端点距離と控除する柱断面を固定する。
 g = struct;
 g.idsec = idg;
-g.lm = standard_length(node, mg.idnode1, mg.idnode2);
+node_std = node;
+node_std.z = node_std.z_standard;
+g.lm = calc_member_length_from_node(node_std, [mg.idnode1 mg.idnode2]);
 g.cxl = com.member.property.cxl(mg.idme, :);
 steel = [false; stype ~= PRM.RCRS];
 faces = {mg.idsec_facel, mg.idsec_facer};
@@ -122,27 +124,8 @@ end
 
 % 水平ブレースも積算の標準系を使い、解析用階高に追従させない。
 h.idsec = com.section.horizontal_brace.idsec(mh.idsechb);
-h.lm = standard_length(node, mh.idnode1, mh.idnode2);
+h.lm = calc_member_length_from_node(node_std, [mh.idnode1 mh.idnode2]);
 com.steel_cost = struct('column', c, 'girder', g, 'brace', b, 'hbrace', h);
-
-return
-end
-
-function lm = standard_length(node, idn1, idn2)
-%standard_length - 入力節点間の標準系距離を求める
-%
-%   lm = standard_length(node, idn1, idn2) は、Z座標に標準高さを使う。
-%
-%   入力引数:
-%     node - 入力節点の座標
-%     idn1, idn2 - 両端節点番号
-%
-%   出力引数:
-%     lm - 節点間距離 (mm)
-
-lm = sqrt((node.x(idn2) - node.x(idn1)).^2 + ...
-  (node.y(idn2) - node.y(idn1)).^2 + ...
-  (node.z_standard(idn2) - node.z_standard(idn1)).^2);
 
 return
 end
