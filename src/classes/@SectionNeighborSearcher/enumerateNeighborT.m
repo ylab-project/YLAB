@@ -20,19 +20,7 @@ function [xlist, xup, xdw, idvartarget, idvlist] = ...
 %     idvlist     - 上下の候補行番号（up, dw）
 
 [vup, vdw, ~, ~, idvartarget] = obj.getNeighborT(xvar, idvar, options);
-xup = zeros(0, numel(xvar));
-xdw = zeros(0, numel(xvar));
-if ~isempty(vup)
-  xup = xvar;
-  xup(idvar) = vup;
-end
-if ~isempty(vdw)
-  xdw = xvar;
-  xdw(idvar) = vdw;
-end
-xlist = [xup; xdw];
-idvlist.up = 1:size(xup, 1);
-idvlist.dw = size(xup, 1) + (1:size(xdw, 1));
+[xlist, xup, xdw, idvlist] = expandNeighborValues(xvar, idvar, vup, vdw);
 
 return
 end

@@ -45,19 +45,12 @@ end
 idhss2rephss = obj.idMapper_.idhss2rephss;
 idrephss2hss = obj.idMapper_.idrephss2hss;
 
-% 断面寸法を取得（配列対応、uniqueなし）
-nslist = length(idslist);
-if nslist == 1
-  % 単一リストはそのまま処理（最も効率的）
-  secdimlist = obj.standardAccessor_.getSectionDimension(idslist);
-else
-  % 複数リストはcell配列で結合（uniqueなし）
-  dims = cell(nslist, 1);
-  for i = 1:nslist
-    dims{i} = obj.standardAccessor_.getSectionDimension(idslist(i));
-  end
-  secdimlist = vertcat(dims{:});  % 全断面情報を保持
+% リスト順に断面寸法を結合し、同じ寸法の行も残す。
+dims = cell(numel(idslist), 1);
+for i = 1:numel(idslist)
+  dims{i} = obj.standardAccessor_.getSectionDimension(idslist(i));
 end
+secdimlist = vertcat(dims{:});
 
 idhss = unique(idrephss2hss(idhss2rephss(idhss2x(:,PRM.SECDIM_HSS_T) ...
   == idvar)));

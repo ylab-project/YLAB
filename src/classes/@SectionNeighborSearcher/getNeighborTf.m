@@ -1,6 +1,6 @@
 function [vup, vdw, upsec, dwsec, idvartarget] = getNeighborTf( ...
   obj, xvar, idvar, options)
-%getNeighborTf - 板厚の上下候補値と対応断面を取得する
+%getNeighborTf - H形鋼のフランジ厚の上下候補値と対応断面を取得する
 %
 %   [vup, vdw, upsec, dwsec, idvartarget] = ...
 %     getNeighborTf(obj, xvar, idvar, options) は、同じ寸法範囲の

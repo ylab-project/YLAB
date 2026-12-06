@@ -1,6 +1,6 @@
 function [vup, vdw, upsec, dwsec, idvartarget] = getNeighborTw( ...
   obj, xvar, idvar, options)
-%getNeighborTw - 板厚の上下候補値と対応断面を取得する
+%getNeighborTw - H形鋼のウェブ厚の上下候補値と対応断面を取得する
 %
 %   [vup, vdw, upsec, dwsec, idvartarget] = ...
 %     getNeighborTw(obj, xvar, idvar, options) は、同じ寸法範囲の
