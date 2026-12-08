@@ -670,16 +670,17 @@ end
 
 %--------------------------------------------------------------------------
 function  variable = set_variable_block(dbc)
-%set_variable_block - 設計変数の初期値と可変指定を読み込む
+%set_variable_block - 設計変数の初期値・可変指定・上下限を読み込む
 %
 %   variable = set_variable_block(dbc) は、
-%   設計変数の初期値と可変指定を読み込む。
+%   設計変数の初期値、可変指定、下限値および上限値を読み込む。
 %
 %   入力引数:
 %     dbc - 入力データブロックの読込オブジェクト
 %
 %   出力引数:
-%     variable - 設計変数の値・範囲・可変指定
+%     variable - 設計変数の値・範囲・可変指定。下限値 lb と上限値 ub は
+%                入力を省略した場合NaN（制限なし）
 
 data = dbc.get_data_block('設計変数');
 n = size(data,1);
@@ -688,6 +689,8 @@ name = cell(nmax,1);
 isvar = nan(nmax,1);
 value = zeros(nmax,1);
 idvar = zeros(nmax,1);
+lb = nan(nmax,1);
+ub = nan(nmax,1);
 id = 0;
 for i=1:nmax
   name{i} = '';
@@ -695,16 +698,8 @@ end
 for i=1:n
   name{i} = tochar(data{i,1});
 
-  % 変数／固定
-  isvar_ = data{i,2};
-  if ismissing(isvar_)
-    isvar_ = 'T';
-  end
-  if isvar_ == 'F'
-    isvar(i) = false;
-  else
-    isvar(i) = true;
-  end
+  % 変数／固定（省略時は変数）
+  isvar(i) = ~strcmp(data{i,2}, 'F');
 
   % 変数番号
   % if isvar(i)
@@ -716,10 +711,14 @@ for i=1:n
   if ~ismissing(value_)
     value(i) = value_;
   end
+
+  % 下限値・上限値（省略時はNaNで制限なし）
+  lb(i) = data{i,4};
+  ub(i) = data{i,5};
 end
 
 % 結果の保存
-variable = table(name, isvar, value, idvar);
+variable = table(name, isvar, value, idvar, lb, ub);
 return
 end
 

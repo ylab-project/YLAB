@@ -82,6 +82,7 @@ end
 % 断面リストごとに保有耐力接合(仕口)を満たす断面だけに限定
 % JBS対象外の断面（非対象の梁だけが使う断面・未使用断面・梁以外）はOK
 isvalid_sec = ~is_jbs_sec;
+flags = obj.standardAccessor_.validSectionFlagCell;
 
 for idsList = 1:nlist_
   % H形鋼のみ
@@ -105,7 +106,7 @@ for idsList = 1:nlist_
   gradelist = secmgr.getIdSecList2Grade(idsList);
 
   % リストの有効性フラグ正本
-  isvalid = obj.validSectionFlagCell_{idsList};
+  isvalid = flags{idsList};
 
   % 同じリストの候補は、対象端に接続する柱形状ごとに一度だけ検定する
   % 両方の柱形状に接続する断面には、それぞれの検定結果を適用する
@@ -121,13 +122,15 @@ for idsList = 1:nlist_
       repmat(is_tube_, n, 2), [], options);
     isvalid(isec_targets, :) = isvalid(isec_targets, :) & (conjbs_ < 0)';
   end
-  % 条件を満たさないH形断面の除外
-  if apply_filter
-    obj.validSectionFlagCell_{idsList} = isvalid;
-  end
+  flags{idsList} = isvalid;
 
   % チェック結果の保存（JBS対象の断面だけを評価）
   isvalid_sec(isec_jbs) = any(isvalid(isec_jbs, :), 2)';
+end
+
+% 条件を満たさないH形断面の除外
+if apply_filter
+  obj.standardAccessor_.validSectionFlagCell = flags;
 end
 
 % 条件を満たす断面が存在しない

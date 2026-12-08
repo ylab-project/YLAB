@@ -88,7 +88,8 @@ function xlist = restore_individual_std(xvar, member, ...
 %
 %   xlist = restore_individual_std(xvar, member, matF, matGrade, ...
 %     secmgr, options, isjbs, nominal_girder, ng_node1, ng_node2) は、
-%   基準解説書で検定する梁に対して断面リストから充足候補を探す。
+%   基準解説書で検定する梁に対して、その梁断面が選べる候補断面から
+%   充足候補を探す。
 %
 %   入力引数:
 %     xvar - 復元前の設計変数 [1×nx]
@@ -162,9 +163,10 @@ for i = 1:nstarget
   isg = isec_targets(i);
   sdim_ = secdim(isg, 1:4);
 
-  % リストの断面性能計算（第7列は候補断面表の行番号）
+  % 該当断面の代表断面が選べる候補断面の断面性能計算
+  % （第7列は候補断面表の行番号）
   idslist_ = secdim(isg, PRM.MAPPED_SECDIM_SLIST);
-  [sdimlist, idsection_] = secmgr.getDimension(idslist_);
+  [sdimlist, idsection_] = secmgr.getValidSectionDimensionOfSrep(isg);
   n = size(sdimlist, 1);
   sdimlist = [sdimlist(:,1:5) idslist_*ones(n,1) idsection_];
   sproplist = calc_secprop(sdimlist, PRM.WFS, scallop);
@@ -211,7 +213,8 @@ function xlist = restore_individual_aij(xvar, member, ...
 %   xlist = restore_individual_aij(xvar, member, matF, matGrade, ...
 %     secmgr, options, isjbs, nominal_girder, ...
 %     ng_node1, ng_node2, node2col) は、式を梁端別に選択して
-%   復元候補を評価する。柱候補の更新は指針を使う端に限る。
+%   復元候補を評価する。柱候補の更新は指針を使う端に限る。梁と柱の
+%   候補は、それぞれの断面が選べる候補断面から作る。
 %
 %   入力引数:
 %     xvar - 復元前の設計変数 [1×nx]
@@ -298,7 +301,6 @@ for it = 1:n_target
   ime = idm_ng(ing);
   isec_beam = idm2s(ime);
   sdim_beam_cur = secdim(isec_beam, 1:4);
-  idslist_beam = secdim(isec_beam, PRM.MAPPED_SECDIM_SLIST);
   Fg_i = Fg_ng(ing);
 
   % 各端の支配HSS柱を特定（名目梁の端部節点）
@@ -306,7 +308,6 @@ for it = 1:n_target
   ic_end = zeros(1, 2);
   isec_col_end = zeros(1, 2);
   sdim_col_cur_end = zeros(2, 2);
-  idslist_col_end = zeros(1, 2);
   Fcol_end = zeros(1, 2);
   for iend = 1:2
     if ~isjbs(ing, iend) || ~is_tube(ing, iend)
@@ -320,12 +321,12 @@ for it = 1:n_target
     isec_col = idm2s(col.idme(ic));
     isec_col_end(iend) = isec_col;
     sdim_col_cur_end(iend, :) = secdim(isec_col, 1:2);
-    idslist_col_end(iend) = secdim(isec_col, PRM.MAPPED_SECDIM_SLIST);
     Fcol_end(iend) = Fcol_(ic);
   end
 
-  % 梁候補：H固定、B∈{B_cur, B+1}
-  sdimlist_beam = secmgr.getDimension(idslist_beam);
+  % 梁候補：梁断面の代表断面が選べる候補断面のうち、H固定、
+  % B∈{B_cur, B+1}
+  sdimlist_beam = secmgr.getValidSectionDimensionOfSrep(isec_beam);
   mask_H = sdimlist_beam(:,1) == sdim_beam_cur(1);
   sdimlist_H = sdimlist_beam(mask_H, :);
   if isempty(sdimlist_H)
@@ -373,7 +374,8 @@ for it = 1:n_target
       col_area_cands{iend} = sprop.A(isec_col_end(iend));
       continue
     end
-    sdimlist_col = secmgr.getDimension(idslist_col_end(iend));
+    sdimlist_col = secmgr.getValidSectionDimensionOfSrep( ...
+      isec_col_end(iend));
     D_vals = unique(sdimlist_col(:, 1));
     idx_D = find(D_vals == sdim_col_cur_end(iend, 1), 1);
     if isempty(idx_D), idx_D = 1; end

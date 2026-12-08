@@ -124,15 +124,11 @@ if ~isempty(idbrbs2slist)
   else
     lengths = obj.brbLength_(secdim, options);
   end
-  for idslist = reshape(unique(idbrbs2slist), 1, [])
-    is_target = idSectionList == idslist;
-    is_brb = idbrbs2slist == idslist;
-    [secbrb, selected] = select_brb_sections(id_mapper, ...
-      obj.standardAccessor_, xvar, idslist, lengths);
-    secdim(is_target, 1:4) = secbrb(is_brb, :);
-    id.slist(is_target) = selected.slist(is_brb);
-    id.section(is_target) = selected.section(is_brb);
-  end
+  is_brb = id_mapper.idsec2shape == PRM.BRB;
+  [secbrb, selected] = select_brb_sections(obj, xvar, lengths);
+  secdim(is_brb, 1:4) = secbrb;
+  id.slist(is_brb) = idbrbs2slist;
+  id.section(is_brb) = selected;
 end
 
 % 断面リストIDと断面IDを付加
@@ -142,56 +138,57 @@ secdim(:, PRM.MAPPED_SECDIM_SECTION) = id.section;
 return
 end
 
-function [brbsec, id] = select_brb_sections(mapper, accessor, xvar, ...
-  idslist, lengths)
+function [brbsec, rows] = select_brb_sections(obj, xvar, lengths)
 %select_brb_sections - 材料と目標面積から幾何形状に合う製品を選ぶ
 %
-%   [brbsec, id] = select_brb_sections(mapper, accessor, xvar,
-%   idslist, lengths) は、同じ代表断面に同じ製品を割り当てる。
+%   [brbsec, rows] = select_brb_sections(obj, xvar, lengths) は、
+%   代表断面が選べる製品から選び、同じ代表断面に同じ製品を割り当てる。
 %
 %   入力引数:
-%     mapper - 断面と変数の対応
-%     accessor - 現行フェーズの製品表
-%     xvar - 設計変数（材料ID、公称断面積 cm²）
-%     idslist - 断面リスト番号
+%     obj - 断面の近傍を探索するクラス
+%     xvar - 設計変数（目標とする材料ID、公称断面積 cm²）
 %     lengths - 断面別の最大座屈長さ (mm)
 %
 %   出力引数:
 %     brbsec - BRB断面ごとの製品寸法
-%     id - 製品のリスト番号と元の製品表の行番号
+%     rows - BRB断面ごとの元の製品表の行番号
 
+mapper = obj.idMapper_;
 group = mapper.idbrbs2repbrbs;
-isec = find(mapper.idsec2shape == PRM.BRB);
-replist = mapper.idbrbs2slist(mapper.idrepbrbs2brbs);
+idrepbrbs2sec = mapper.idrepbrbs2sec;
 vars = mapper.idrepbrbs2var;
-[product, rows] = accessor.getBrbProducts(idslist);
-material = product.dimension(:, PRM.SECLIST_BRB_PRODUCT);
+idrep2material = vars(:, PRM.SECDIM_BRB_V1);
 repbrbs = zeros(mapper.nrepbrbs, 4);
 selected = zeros(mapper.nrepbrbs, 1);
-for k = reshape(find(replist == idslist), 1, [])
-  % 共有材料の許容集合は対応する全断面リストの共通部分となる。
-  allowed = unique(material);
-  others = setdiff(mapper.getIdSlistofVar(vars(k, 1)), idslist);
-  for other = reshape(others, 1, [])
-    allowed = intersect(allowed, accessor.getStandardV1(other));
-  end
+% リストが異なっても、同じ材料変数を使う代表断面は共通の材料を選ぶ。
+for idvar = reshape(unique(idrep2material), 1, [])
+  allowed = obj.getBrbV1ofVar(idvar);
   if isempty(allowed)
     error('YLAB:Input:BrbMaterial', ...
-      '材料変数%dに共通するBRB製品がありません', vars(k, 1));
+      '材料変数%dに共通するBRB製品がありません', idvar);
   end
-  [~, j] = min(abs(allowed - xvar(vars(k, 1))));
-  indices = find(material == allowed(j));
-  p = product(indices, :);
-  Lk = max(lengths(isec(group == k)));
-  j = select_brb_product(p.Anominal, p.dimension(:, ...
-    PRM.SECLIST_BRB_SUBTYPE), p.Lkmax, xvar(vars(k, 2)), Lk);
-  row = indices(j);
-  repbrbs(k, :) = product.dimension(row, :);
-  selected(k) = rows(row);
+  [~, j] = min(abs(allowed - xvar(idvar)));
+  material = allowed(j);
+
+  for k = reshape(find(idrep2material == idvar), 1, [])
+    % 同じ代表断面に属する全断面の最大座屈長さで製品を選ぶ。
+    idsec = mapper.getSectionsWithSameRepresentative(idrepbrbs2sec(k));
+    [product, idsection] = obj.standardAccessor_.getValidBrbProducts( ...
+      idsec);
+    indices = find(product.dimension(:, PRM.SECLIST_BRB_PRODUCT) ...
+      == material);
+    p = product(indices, :);
+    Lk = max(lengths(idsec));
+    area = xvar(vars(k, PRM.SECDIM_BRB_V2));
+    j = select_brb_product(p.Anominal, p.dimension(:, ...
+      PRM.SECLIST_BRB_SUBTYPE), p.Lkmax, area, Lk);
+    row = indices(j);
+    repbrbs(k, :) = product.dimension(row, :);
+    selected(k) = idsection(row);
+  end
 end
 brbsec = repbrbs(group, :);
-id.slist = idslist * (replist(group) == idslist);
-id.section = selected(group);
+rows = selected(group);
 
 return
 end

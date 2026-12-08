@@ -23,11 +23,7 @@ idSectionList = obj.idMapper_.idSectionList;
 isTb = (idsec2shape == PRM.TB);
 ntbs = sum(isTb);
 idtbs2slist = idSectionList(isTb);
-
-% 断面リストの寸法データを取得
-% [shape_code, A(mm2), Ae(mm2)]
-[secdimlist, idsection] = ...
-  obj.standardAccessor_.getSectionDimension(idslist);
+idtbs2sec = find(isTb);
 
 % 初期寸法（shape_code, A）を取得
 % dimension_: [shape_code, A(mm2), Ae(mm2), Ta(kN)]
@@ -43,6 +39,11 @@ for i = 1:ntbs
   if idtbs2slist(i) ~= idslist
     continue
   end
+
+  % 断面が選べる候補断面の寸法データを取得
+  % [shape_code, A(mm2), Ae(mm2)]
+  [secdimlist, idsection] = obj.standardAccessor_ ...
+    .getValidSectionDimension(idtbs2sec(i));
 
   % 検索キー
   target_code = init_dim(i, 1);

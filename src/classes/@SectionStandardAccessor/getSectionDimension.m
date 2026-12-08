@@ -1,11 +1,12 @@
 function [dimension, idsection] = getSectionDimension(obj, idList, idPhase)
-%getSectionDimension 断面寸法配列を取得
+%getSectionDimension - 断面寸法配列を取得
 %   dimension = getSectionDimension(obj, idList, idPhase) は、
 %   指定された断面リストの寸法配列を取得します。
 %   [dimension, idsection] = getSectionDimension(...) は、各行に
 %   対応する候補断面表の行番号もあわせて返します。
 %
 %   入力引数:
+%     obj - 断面規格値を管理するオブジェクト
 %     idList  - 断面リストID (スカラー整数)
 %     idPhase - フェーズID (スカラー整数、省略可能)
 %               省略時はobj.idPhase_を使用
@@ -30,17 +31,13 @@ if nargin < 2
   error('SectionStandardAccessor:InvalidArgs', '断面リストIDが必要です');
 end
 
-% 省略時は現在フェーズ。寸法だけなら保存値を返す
+% 現在フェーズの行番号はフェーズ切替時に更新される。
 if nargin < 3
-  if nargout < 2
-    dimension = obj.currentSectionDimensionCell_{idList};
-    return
-  end
-  idPhase = obj.idPhase_;
+  idsection = obj.currentSectionRowCell_{idList};
+  dimension = obj.secList_.dimension_array{idList}(idsection, :);
+else
+  [dimension, idsection] = obj.secList_.getDimension(idList, idPhase);
 end
-
-% 寸法と候補断面表の行番号を同じフェーズ絞込みから取り出す
-[dimension, idsection] = obj.secList_.getDimension(idList, idPhase);
 
 return
 end

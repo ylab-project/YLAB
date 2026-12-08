@@ -172,8 +172,8 @@ classdef SectionManager < handle
     function set.idphase(secmgr, val)
       %set.idphase - フェーズと検索配列・上下限を同期する
       %
-      %   secmgr.idphase = val は、規格値のフェーズを切り替え、有効断面
-      %   フラグと上下限を更新する。同じフェーズの再指定でも更新する。
+      %   secmgr.idphase = val は、規格値と有効断面フラグのフェーズを
+      %   切り替え、上下限を更新する。同じフェーズの再指定でも更新する。
       %
       %   入力引数:
       %     secmgr - SectionManagerオブジェクト
@@ -183,7 +183,6 @@ classdef SectionManager < handle
       %     なし
 
       secmgr.standardAccessor_.idPhase = val;
-      secmgr.constraintValidator_.updateValidSectionFlagCell(val);
       secmgr.constraintValidator_.updateGlobalBounds();
 
       return
@@ -241,7 +240,7 @@ classdef SectionManager < handle
       end
     end
 
-    %% ConstraintValidatorから取得するプロパティのgetter
+    %% StandardAccessorから取得するプロパティのgetter
     function isValidSectionOfSlist = get.isValidSectionOfSlist_(secmgr)
       %get.isValidSectionOfSlist_ - 有効断面フラグを取得する
       %
@@ -252,13 +251,8 @@ classdef SectionManager < handle
       %
       %   出力引数:
       %     isValidSectionOfSlist - 断面リスト別の有効断面フラグのcell配列
-      if ~isempty(secmgr.constraintValidator_)
-        isValidSectionOfSlist = ...
-          secmgr.constraintValidator_.validSectionFlagCell;
-      else
-        % 初期化されていない場合は空のcell配列を返す
-        isValidSectionOfSlist = {};
-      end
+      accessor = secmgr.standardAccessor_;
+      isValidSectionOfSlist = accessor.validSectionFlagCell;
     end
 
     function set.isValidSectionOfSlist_(secmgr, value)
@@ -272,13 +266,7 @@ classdef SectionManager < handle
       %
       %   出力引数:
       %     なし
-      if ~isempty(secmgr.constraintValidator_)
-        % Dependentプロパティへの代入
-        secmgr.constraintValidator_.validSectionFlagCell = value;
-      else
-        error('SectionManager:NoConstraintValidator', ...
-          'constraintValidatorが初期化されていません');
-      end
+      secmgr.standardAccessor_.validSectionFlagCell = value;
     end
 
     %% IdMapperから取得するプロパティのgetter
@@ -2078,6 +2066,53 @@ classdef SectionManager < handle
       end
     end
 
+    function [dimension, idsection] = getValidSectionDimension(secmgr, ...
+        idsec)
+      %getValidSectionDimension - 断面が選べる候補断面の寸法を取得
+      %   dimension = getValidSectionDimension(secmgr, idsec)
+      %   [dimension, idsection] = getValidSectionDimension(secmgr, idsec)
+      %   は、断面が使う断面リストのうち、現在のフェーズに属し、その断面の
+      %   有効断面フラグが真の候補断面の寸法と行番号を取得します。
+      %
+      %   入力引数:
+      %     secmgr - 断面管理オブジェクト
+      %     idsec - 断面番号 [n×1]。同じ断面リストを使う断面とする
+      %
+      %   出力引数:
+      %     dimension - 候補断面の寸法
+      %     idsection - 候補断面表の行番号
+      %
+      %   参考:
+      %     SectionStandardAccessor.getValidSectionDimension
+
+      accessor = secmgr.standardAccessor;
+      [dimension, idsection] = accessor.getValidSectionDimension(idsec);
+
+      return
+    end
+
+    function [dimension, idsection] = getValidSectionDimensionOfSrep( ...
+        secmgr, isec)
+      %getValidSectionDimensionOfSrep - 同じ代表断面で使える候補寸法を取得
+      %
+      %   [dimension, idsection] = getValidSectionDimensionOfSrep( ...
+      %     secmgr, isec) は、指定断面と同じ代表断面に属するすべての
+      %   断面で有効な候補の寸法と元の製品行番号を返す。
+      %
+      %   入力引数:
+      %     secmgr - 断面管理オブジェクト
+      %     isec   - 所属断面のいずれかの断面番号（スカラー）
+      %
+      %   出力引数:
+      %     dimension - 共通する候補断面の寸法
+      %     idsection - 元の候補断面表の行番号 [n×1]
+
+      idsec = secmgr.idMapper.getSectionsWithSameRepresentative(isec);
+      [dimension, idsection] = secmgr.getValidSectionDimension(idsec);
+
+      return
+    end
+
     function [stvals, stnum] = getStandardValues(secmgr)
       %getStandardValues - 全断面リストの規格値セットを取得
       %   [stvals, stnum] = getStandardValues(secmgr) は、
@@ -2153,16 +2188,16 @@ classdef SectionManager < handle
       %     idphase - フェーズID（省略可能、既定値: secmgr.idphase）
       %
       %   参考:
-      %     SectionConstraintValidator.extractValidSectionFlags
+      %     SectionStandardAccessor.extractValidSectionFlags
       %
       %   出力引数:
       %     isvalid - 候補断面の有効・無効を示す論理配列
 
       if nargin == 2
-        isvalid = secmgr.constraintValidator ...
+        isvalid = secmgr.standardAccessor ...
           .extractValidSectionFlags(idslist);
       else
-        isvalid = secmgr.constraintValidator ...
+        isvalid = secmgr.standardAccessor ...
           .extractValidSectionFlags(idslist, idphase);
       end
     end

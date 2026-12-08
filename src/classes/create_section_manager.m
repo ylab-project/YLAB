@@ -45,9 +45,14 @@ secmgr.createSectionStandardAccessor(secList, idMapper, idphase);
 secmgr.createPropertyCalculator(secList, material, ...
   com.section.property.idmaterial);
 
-% SectionConstraintValidator初期化
+% 探索する変数だけに入力上下限を適用し、検定では指定断面を使う。
+lb = com.design.variable.lb;
+ub = com.design.variable.ub;
+is_target = strcmp(options.exemode, 'OPT') & com.design.variable.isvar;
+lb(~is_target) = NaN;
+ub(~is_target) = NaN;
 secmgr.createConstraintValidator(secList, secmgr.standardAccessor, ...
-  idMapper, com.column_base_list);
+  idMapper, com.column_base_list, lb, ub);
 
 % SectionNeighborSearcher初期化
 brb_length = [];
@@ -55,8 +60,8 @@ if any(com.section.property.type == PRM.BRB)
   brb_length = @(secdim, opt) calc_brb_length(secdim, com, opt);
 end
 secmgr.createNeighborSearcher(com.Hgap.idvar, com.Hgap.idsec, options, ...
-  idMapper, secmgr.standardAccessor, secmgr.constraintValidator, ...
-  com.section.property.dimension, brb_length);
+  idMapper, secmgr.standardAccessor, com.section.property.dimension, ...
+  brb_length, com.design.variable.isvar);
 
 % 全構成要素の生成後に現在フェーズ用検索配列を初期化
 secmgr.idphase = idphase;

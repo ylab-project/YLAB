@@ -6,8 +6,10 @@ function [wfsec, repwfs, id] = findNearestSectionWfs(obj, xvar, ...
 %   選択します。initial_guessを省略した場合は既存検索を実行します。
 %
 %   断面選択アルゴリズム:
+%     0. 梁せいの目標値: 可変な梁せいは、同じ変数を梁せいに使う
+%        全代表断面に共通する公称せいのうち最も近い値へ移す
 %     1. 完全一致チェック: 目標値（公称値）と候補断面（公称値）を比較
-%     2. H,B選択: 公称値同士で比較し、tolHgap内で最も近いものを選択
+%     2. 可変なHは目標の公称せい、固定Hは許容差内を優先してBを選ぶ
 %     3. 板厚選択: 実寸値ベースの幅厚比で最適な板厚を選択
 %     4. 最終出力: 実寸値を返す（secdimlistの列1-5）
 %
@@ -75,24 +77,35 @@ if isempty(changed_idx)
   return
 end
 
-% 変更した代表断面に必要なカタログと有効フラグを取得
-[secdimlist_all, idsection_all] = ...
-  obj.standardAccessor_.getSectionDimension(idslist);
-isvalid_all = obj.constraintValidator_.extractValidSectionFlags(idslist);
-
 % 小さいH断面の丸め処理
 is_small_H = repHBnominal(:, 1) < 200;
 repHBnominal(is_small_H, 1) = round(repHBnominal(is_small_H, 1) / 25) * 25;
 repHBnominal(~is_small_H, 2) = round(repHBnominal(~is_small_H, ...
   2) / 50) * 50;
 
+% 可変な梁せいの目標値は、同じ変数を梁せいに使う全代表断面に共通する
+% 公称せいのうち最も近い値とする。等距離なら小さい側を採る。固定した
+% 梁せいは入力値を目標値とする。
+idvarH = idrepwfs2var(changed_idx, PRM.SECDIM_WFS_H);
+for idvar = reshape(unique(idvarH(obj.isvar_(idvarH))), 1, [])
+  is_target = idvarH == idvar;
+  Hset = obj.getNominalHofVar(idvar);
+  if isempty(Hset)
+    throw_err('List', 'NoWfsCandidate', ...
+      idrepwfs2wfs(changed_idx(find(is_target, 1))));
+  end
+  [~, idx_H] = min(abs(Hset - xvar(idvar)));
+  repHBnominal(changed_idx(is_target), 1) = Hset(idx_H);
+end
+
 % 変更した代表断面だけを検索
 for id_ = changed_idx(:)'
-  % 有効な断面の寸法と行番号を抽出（フラグの行は断面番号）
+  % 代表断面に属する全断面が選べる候補断面の寸法と行番号を取得
   idwfs = idrepwfs2wfs(id_);
-  isvalid_ = isvalid_all(idrepwfs2sec(id_), :);
-  secdimlist = secdimlist_all(isvalid_, :);
-  idsection = idsection_all(isvalid_);
+  idsec = obj.idMapper_.getSectionsWithSameRepresentative( ...
+    idrepwfs2sec(id_));
+  [secdimlist, idsection] = ...
+    obj.standardAccessor_.getValidSectionDimension(idsec);
   if isempty(idsection)
     throw_err('List', 'NoWfsCandidate', idwfs);
     return
@@ -124,8 +137,13 @@ for id_ = changed_idx(:)'
   if any(exact_match)
     idx_found = find(exact_match, 1);
   else
-    % Step 1: H値が許容範囲内でB値が最も近い断面を検索（公称値で比較）
-    isGivenH = abs(H_nom_values - H_target) <= options.tolHgap;
+    % Step 1: 梁せいの条件を満たす候補から最も近い公称幅を選ぶ
+    if obj.isvar_(idrepwfs2var(id_, PRM.SECDIM_WFS_H))
+      % 共通の呼称せいを選んだ可変グループでは他の呼称を候補に含めない。
+      isGivenH = H_nom_values == H_target;
+    else
+      isGivenH = abs(H_nom_values - H_target) <= options.tolHgap;
+    end
     
     if any(isGivenH)
       % H互換断面からB最近傍を選択

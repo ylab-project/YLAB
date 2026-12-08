@@ -1,5 +1,5 @@
 function createConstraintValidator(secmgr, secList, ...
-  standardAccessor, idMapper, columnBaseList)
+  standardAccessor, idMapper, columnBaseList, lb, ub)
 % SectionConstraintValidatorインスタンスを作成・初期化
 %
 % この関数は、SectionConstraintValidatorのインスタンスを作成し、
@@ -8,7 +8,7 @@ function createConstraintValidator(secmgr, secList, ...
 %
 % Syntax
 %   createConstraintValidator(secmgr, secList, standardAccessor, ...
-%     idMapper, columnBaseList)
+%     idMapper, columnBaseList, lb, ub)
 %
 % Inputs
 %   secmgr - SectionManager オブジェクト
@@ -16,17 +16,19 @@ function createConstraintValidator(secmgr, secList, ...
 %   standardAccessor - SectionStandardAccessorオブジェクト
 %   idMapper - IdMapperオブジェクト
 %   columnBaseList - 柱脚リスト
+%   lb - 入力で指定した設計変数の下限値 [nxvar×1]（NaN=指定なし）
+%   ub - 入力で指定した設計変数の上限値 [nxvar×1]（NaN=指定なし）
 %
 % Example
 %   >> secmgr.createConstraintValidator(secList, standardAccessor, ...
-%        idMapper, columnBaseList);
+%        idMapper, columnBaseList, lb, ub);
 
 % isVarofSlistをIdMapperプロパティから取得
 isVarofSlist = idMapper.isVarofSlist;
 
 % SectionConstraintValidatorインスタンスを作成
 secmgr.constraintValidator_ = SectionConstraintValidator(secList, ...
-  standardAccessor, isVarofSlist, idMapper, columnBaseList);
+  standardAccessor, isVarofSlist, idMapper, columnBaseList, lb, ub);
 
 return
 end

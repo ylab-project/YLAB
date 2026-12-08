@@ -3,8 +3,9 @@ function [vup, vdw, upsec, dwsec, idvartarget] = getNeighborT( ...
 %getNeighborT - 板厚の上下候補値と対応断面を取得する
 %
 %   [vup, vdw, upsec, dwsec, idvartarget] = ...
-%     getNeighborT(obj, xvar, idvar, options) は、同じ寸法範囲の
-%   規格断面から板厚の上下候補を選ぶ。候補行への展開は行わない。
+%     getNeighborT(obj, xvar, idvar, options) は、対象変数を使う
+%   代表断面ごとに、その代表断面が選べる候補断面のうち同じ寸法範囲の
+%   ものから板厚の上下候補を選ぶ。候補行への展開は行わない。
 %
 %   入力引数:
 %     obj - 近傍探索オブジェクト
@@ -36,32 +37,25 @@ if all(idhss2x(:,PRM.SECDIM_HSS_T) ~= idvar)
   return
 end
 
-idslist = obj.idMapper_.getIdSlistofVar(idvar);
-if isempty(idslist)
-  return
-end
-
 % 計算準備
 idhss2rephss = obj.idMapper_.idhss2rephss;
 idrephss2hss = obj.idMapper_.idrephss2hss;
+idhss2sec = obj.idMapper_.idhss2sec;
 
-% リスト順に断面寸法を結合し、同じ寸法の行も残す。
-dims = cell(numel(idslist), 1);
-for i = 1:numel(idslist)
-  dims{i} = obj.standardAccessor_.getSectionDimension(idslist(i));
-end
-secdimlist = vertcat(dims{:});
-
+% 設計変数を共有する角形鋼管の代表断面を取り出す。
 idhss = unique(idrephss2hss(idhss2rephss(idhss2x(:,PRM.SECDIM_HSS_T) ...
   == idvar)));
 sechss = xvar(idhss2x(idhss, :));
 nsec = size(sechss, 1);
 idvartarget = idsec2var(idhss, :);
 
-% サイズアップ・ダウン断面の検索
+% 代表断面ごとに、選べる候補断面からサイズアップ・ダウン断面を検索
 upsec = zeros(nsec, 2);
 dwsec = zeros(nsec, 2);
 for id = 1:nsec
+  idsec = obj.idMapper_.getSectionsWithSameRepresentative( ...
+    idhss2sec(idhss(id)));
+  secdimlist = obj.standardAccessor_.getValidSectionDimension(idsec);
   [upsec_, dwsec_] = SectionNeighborSearcher.findUpDownHssThick(...
     sechss(id, :), secdimlist, options);
   if isempty(upsec_)

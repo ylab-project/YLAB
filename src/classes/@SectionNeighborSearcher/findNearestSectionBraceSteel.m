@@ -16,9 +16,6 @@ function [secbrace, id] = findNearestSectionBraceSteel( ...
 %     secbrace - 選択した断面寸法 [ntarget×5]
 %     id       - ID構造体（.slist、.section）
 
-[secdimlist, idsection] = ...
-  obj.standardAccessor_.getSectionDimension(idslist);
-nsecdim = size(secdimlist, 2);
 idsec_list = find(is_target);
 ntarget = length(idsec_list);
 secbrace = zeros(ntarget, 5);
@@ -28,6 +25,9 @@ idsec2var = obj.idMapper_.idsec2var;
 
 for itarget = 1:ntarget
   isec = idsec_list(itarget);
+  [secdimlist, idsection] = ...
+    obj.standardAccessor_.getValidSectionDimension(isec);
+  nsecdim = size(secdimlist, 2);
   varids = idsec2var(isec, :);
   varids = varids(varids > 0);
   ncol = min(length(varids), nsecdim);

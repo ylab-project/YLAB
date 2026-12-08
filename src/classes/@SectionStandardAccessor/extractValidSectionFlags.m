@@ -1,10 +1,11 @@
 function isvalid = extractValidSectionFlags(obj, idsList, idPhase)
-%extractValidSectionFlags 指定断面リストの有効フラグを抽出
-%   isvalid = extractValidSectionFlags(obj, idsList) は、現在フェーズ用に
-%   保存した有効断面フラグを返します。
+%extractValidSectionFlags - 指定フェーズの有効断面フラグを取得する
 %
-%   isvalid = extractValidSectionFlags(obj, idsList, idPhase) は、指定した
-%   フェーズについて正本から有効断面フラグを動的に抽出します。
+%   isvalid = extractValidSectionFlags(obj, idsList) は、現在フェーズ用に
+%   保存した有効断面フラグを返す。
+%
+%   isvalid = extractValidSectionFlags(obj, idsList, idPhase) は、全
+%   フェーズの有効断面フラグから指定フェーズの候補断面の列を返す。
 %
 %   入力引数:
 %     idsList - 断面リストID (スカラー整数、1～nlist)
@@ -15,7 +16,7 @@ function isvalid = extractValidSectionFlags(obj, idsList, idPhase)
 %               行は全断面（断面番号順）、列はフェーズ内の候補断面
 %
 %   参考:
-%     initValidSectionFlagCell, updateValidSectionFlagCell
+%     updateValidSectionFlagCell, getValidSectionDimension
 
 if nargin < 3
   isvalid = obj.currentValidSectionFlagCell_{idsList};

@@ -13,7 +13,7 @@ function limitSlrSection(obj, member, nominal, lm, secmgr, options)
 %     secmgr  - SectionManagerインスタンス
 %
 %   出力引数:
-%     なし（objの断面候補フラグを更新する）
+%     なし（SectionStandardAccessor の有効断面フラグを更新する）
 %
 %   参考:
 %     SectionConstraintValidator, limitJbsSection
@@ -49,6 +49,7 @@ slist_type = obj.secList_.section_type;
 
 % 断面リストごとに保有耐力横補剛を満たすH断面だけに限定
 isvalid_sec = true(1, nsec);
+flags = obj.standardAccessor_.validSectionFlagCell;
 
 for idsList = 1:nlist_
   % H形鋼のみ
@@ -69,7 +70,7 @@ for idsList = 1:nlist_
   Flist = secmgr.getIdSecList2F(idsList);
   
   % 制限適用中は全フェーズの有効性フラグ正本を参照
-  isvalid = obj.validSectionFlagCell_{idsList};
+  isvalid = flags{idsList};
   
   % OKか判定
   isec_targets = find( ...
@@ -98,11 +99,12 @@ for idsList = 1:nlist_
   end
   
   % 条件を満たさないH形断面の除外
-  obj.validSectionFlagCell_{idsList} = isvalid;
-  
+  flags{idsList} = isvalid;
+
   % チェック結果の保存（対象リストのWFS断面だけを評価）
   isvalid_sec(isec_targets) = any(isvalid(isec_targets, :), 2)';
 end
+obj.standardAccessor_.validSectionFlagCell = flags;
 
 % 条件を満たす断面が存在しない
 if ~all(isvalid_sec)

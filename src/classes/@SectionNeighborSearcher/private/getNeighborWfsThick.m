@@ -4,7 +4,8 @@ function [vup, vdw, upsec, dwsec, idvartarget] = getNeighborWfsThick( ...
 %
 %   [vup, vdw, upsec, dwsec, idvartarget] = ...
 %     getNeighborWfsThick(obj, xvar, idvar, twortf, options) は、
-%   ウェブ厚またはフランジ厚の上下候補と対応する断面を返す。
+%   対象変数を使う代表断面ごとに、その代表断面が選べる候補断面から
+%   ウェブ厚またはフランジ厚の上下候補を探し、対応する断面を返す。
 %
 %   入力引数:
 %     obj - 断面の近傍を探索するクラス
@@ -46,28 +47,20 @@ if all(idwfs2x(:, tid) ~= idvar)
   return
 end
 
-idslist = obj.idMapper_.getIdSlistofVar(idvar);
-if isempty(idslist)
-  return
-end
-
-% リスト順に断面寸法を結合し、同じ寸法の行も残す。
-dims = cell(numel(idslist), 1);
-for i = 1:numel(idslist)
-  dims{i} = obj.standardAccessor_.getSectionDimension(idslist(i));
-end
-secdimlist = vertcat(dims{:});
-
-% 設計変数を共有するH形鋼断面を取り出す。
+% 設計変数を共有するH形鋼の代表断面を取り出す。
 idwfs = obj.idvar2wfsCell_{idvar};
 secwfs = xvar(idwfs2x(idwfs, :));
 nsec = size(secwfs, 1);
 idvartarget = idsec2var(idwfs, :);
+idwfs2sec = obj.idMapper_.idwfs2sec;
 
-% サイズアップ・ダウン断面の検索
+% 代表断面ごとに、選べる候補断面からサイズアップ・ダウン断面を検索
 upsec = zeros(nsec, 4);
 dwsec = zeros(nsec, 4);
 for id = 1:nsec
+  idsec = obj.idMapper_.getSectionsWithSameRepresentative( ...
+    idwfs2sec(idwfs(id)));
+  secdimlist = obj.standardAccessor_.getValidSectionDimension(idsec);
   [upsec_, dwsec_] = SectionNeighborSearcher.findUpDownWfsThick(...
     secwfs(id, :), twortf, secdimlist, options);
   if isempty(upsec_)

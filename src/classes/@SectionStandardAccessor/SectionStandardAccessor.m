@@ -1,9 +1,9 @@
 classdef SectionStandardAccessor < handle
 % SectionStandardAccessor - 断面規格値アクセサークラス
 %
-% 断面リストから各寸法の規格値（標準値・公称値）を取得する
-% 専門クラス。SectionConstraintValidatorから断面規格値取得
-% 機能を分離して作成。
+% 断面リストから各寸法の規格値（標準値・公称値）と、断面ごとに
+% 選べる候補断面を取得する専門クラス。候補断面の有効断面フラグを
+% 保持し、SectionConstraintValidatorが制限の判定結果を書き込む。
 %
 % 用語の定義:
 %   - Standard値（規格実寸法）: 規格で定められた実際の
@@ -14,6 +14,7 @@ classdef SectionStandardAccessor < handle
 %
 % Properties:
 %   idPhase - 現在のフェーズID (デフォルト: 999)
+%   validSectionFlagCell - 有効断面フラグ {nlist×1} cell配列
 %
 % Methods:
 %   getNominalH - H形鋼のH公称値取得
@@ -24,6 +25,9 @@ classdef SectionStandardAccessor < handle
 %   getStandardT - HSS断面のt規格値取得
 %   getStandardV1 - BRB断面のV1規格値取得
 %   getStandardV2 - BRB断面のV2規格値取得
+%   getValidSectionDimension - 断面が選べる候補断面の寸法取得
+%   getValidBrbProducts - 断面が選べるBRB製品行取得
+%   extractValidSectionFlags - 有効断面フラグ抽出
 %
 % 使用例:
 %   accessor = SectionStandardAccessor(secList);
@@ -34,12 +38,15 @@ properties (Access = private)
   secList_                     % SectionListHandlerへの参照
   idMapper_                    % IdMapperへの参照
   idPhase_                     % 現在のフェーズID
-  currentSectionDimensionCell_ % 現在フェーズの断面寸法
+  currentSectionRowCell_       % 現在フェーズの候補断面表の行番号
+  validSectionFlagCell_        % 全フェーズの有効性フラグ
+  currentValidSectionFlagCell_ % 現在フェーズの有効性フラグ
 end
 
 properties (Dependent)
   idPhase    % フェーズIDのgetter/setter
   nlist      % 断面リスト数（読み取り専用）
+  validSectionFlagCell % 有効断面フラグ全体 {nlist×1} cell配列
 end
 
 methods
@@ -49,9 +56,10 @@ methods
     %
     % 入力:
     %   secList - SectionListHandlerオブジェクト（必須）
-    %   idMapper - IdMapperオブジェクト（getStandardValuesで必要）
+    %   idMapper - IdMapperオブジェクト（getStandardValuesと
+    %              getValidSectionDimensionで必要）
     %   idPhase - 初期フェーズID（省略時999）
-    
+
     if nargin < 1
       error('SectionStandardAccessor:InvalidArgs', ...
         'SectionListHandlerオブジェクトが必要です');
@@ -59,50 +67,78 @@ methods
     if nargin < 3
       idPhase = 999;
     end
-    
+
     obj.secList_ = secList;
     if nargin >= 2
       obj.idMapper_ = idMapper;
     end
-    obj.currentSectionDimensionCell_ = cell(obj.secList_.nlist, 1);
+    obj.currentSectionRowCell_ = cell(obj.secList_.nlist, 1);
+    obj.validSectionFlagCell_ = {};
     obj.idPhase = idPhase;
     return
   end
-  
+
   %% get.idPhase
   function idPhase = get.idPhase(obj)
     % フェーズIDのgetter
     idPhase = obj.idPhase_;
   end
-  
+
   %% set.idPhase
   function set.idPhase(obj, idPhase)
     % フェーズIDのsetter
     %
+    % 現在フェーズで選べる製品の行番号と有効断面フラグを更新する。
+    %
     % 入力:
     %   idPhase - フェーズID（0以上の数値）
-    
+
     if ~isnumeric(idPhase) || idPhase < 0
       error('SectionStandardAccessor:InvalidIdPhase', ...
         '有効なフェーズID（0以上の数値）が必要です');
     end
     obj.idPhase_ = idPhase;
     for idsList = 1:obj.secList_.nlist
-      obj.currentSectionDimensionCell_{idsList} = ...
-        obj.getSectionDimension(idsList, idPhase);
+      [~, obj.currentSectionRowCell_{idsList}] = ...
+        obj.secList_.getDimension(idsList, idPhase);
     end
+    obj.updateValidSectionFlagCell(idPhase);
     return
   end
-  
+
   %% get.nlist
   function val = get.nlist(obj)
     % 断面リスト数を取得
     %
     % 出力:
     %   val - 断面リスト数（スカラー整数）
-    
+
     val = obj.secList_.nlist;
     return
+  end
+
+  %% get.validSectionFlagCell
+  function val = get.validSectionFlagCell(obj)
+    % 全フェーズの有効断面フラグを取得
+    %
+    % 出力:
+    %   val - 断面リスト別の有効断面フラグ {nlist×1}
+    %         行は全断面（断面番号順）、列は断面リストの候補断面
+
+    val = obj.validSectionFlagCell_;
+  end
+
+  %% set.validSectionFlagCell
+  function set.validSectionFlagCell(obj, val)
+    % 全フェーズの有効断面フラグを設定
+    %
+    % 現在フェーズの有効断面フラグも同じ内容から更新する。
+    %
+    % 入力:
+    %   val - 断面リスト別の有効断面フラグ {nlist×1}
+
+    obj.validSectionFlagCell_ = val;
+    obj.updateValidSectionFlagCell(obj.idPhase_);
   end
 end
 end

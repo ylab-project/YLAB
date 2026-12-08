@@ -3,9 +3,9 @@ function limitWtRatioSection(obj, section, options, secmgr)
 %
 %   limitWtRatioSection(obj, section, options, secmgr) は、H形鋼の
 %   梁断面、角形鋼管の柱断面およびH形鋼の柱断面について幅厚比の判定
-%   を行い、条件を満たさない断面を無効化する（obj.validSectionFlagCell_
-%   を更新）。H形鋼の柱は梁と同じ断面リストの候補を柱の部材種別と
-%   柱用の制限値で判定する。
+%   を行い、条件を満たさない断面を無効化する（SectionStandardAccessor
+%   の有効断面フラグを更新）。H形鋼の柱は梁と同じ断面リストの候補を
+%   柱の部材種別と柱用の制限値で判定する。
 %
 %   入力引数:
 %     obj     - SectionConstraintValidator インスタンス
@@ -39,12 +39,13 @@ hss_rank = section.column.rank(is_hss);
 hss_idslist = section.column.id_section_list(is_hss);
 
 % 断面リストごとに幅厚比を満たす断面だけに限定
+flags = obj.standardAccessor_.validSectionFlagCell;
 for idsList = 1:obj.nlist
   % リストの抽出
   sdimlist = secmgr.getDimension(idsList, idphase);
 
   % 制限適用中は全フェーズの有効性フラグ正本を参照
-  isvalid = obj.validSectionFlagCell_{idsList};
+  isvalid = flags{idsList};
 
   % 断面種別ごと
   switch obj.secList_.section_type(idsList)
@@ -90,8 +91,9 @@ for idsList = 1:obj.nlist
         isvalid(isec_, :) = isvalid(isec_, :) & (conwt_(:)' <= 0);
       end
   end
-  obj.validSectionFlagCell_{idsList} = isvalid;
+  flags{idsList} = isvalid;
 end
+obj.standardAccessor_.validSectionFlagCell = flags;
 
 return
 end

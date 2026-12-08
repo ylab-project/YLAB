@@ -1,9 +1,9 @@
 function [Hup, Hdw] = getNeighborH(obj, Hcur, idvar, delta)
 %getNeighborH - 公称せいHの近傍候補を寸法だけで取得する
 %
-%   [Hup, Hdw] = getNeighborH(obj, Hcur, idvar, delta) は、対象変数の
-%   断面リストから近傍の公称せいを選ぶ。上側は昇順、下側は降順で、
-%   探索範囲の端を超える最初の候補まで含める。
+%   [Hup, Hdw] = getNeighborH(obj, Hcur, idvar, delta) は、対象変数を
+%   梁せいに使う全代表断面に共通する公称せいから近傍を選ぶ。上側は
+%   昇順、下側は降順で、探索範囲の端を超える最初の候補まで含める。
 %
 %   入力引数:
 %     obj   - SectionNeighborSearcherインスタンス
@@ -24,23 +24,11 @@ if isempty(idvar)
   return
 end
 
-% 対象変数を使うH形鋼断面の公称せいをリストから集める。
-idsec2var = obj.idMapper_.idsec2var;
-idsec2shape = obj.idMapper_.idsec2shape;
-idwfs2x = idsec2var(idsec2shape==PRM.WFS,1:4);
-if all(idwfs2x(:,PRM.SECDIM_WFS_H)~=idvar)
+% 対象変数を梁せいに使う全代表断面に共通する公称せいから選ぶ。
+Hnset = obj.getNominalHofVar(idvar);
+if isempty(Hnset)
   return
 end
-idslist = obj.idMapper_.getIdSlistofVar(idvar);
-if isempty(idslist)
-  return
-end
-values = cell(numel(idslist),1);
-for i=1:numel(idslist)
-  values{i} = obj.standardAccessor_.getNominalH(idslist(i));
-  values{i} = values{i}(:);
-end
-Hnset = unique(vertcat(values{:}));
 
 % 既存の探索範囲の端を含む候補まで選び、現在値を除く。
 idx_current = find(Hnset==Hcur);

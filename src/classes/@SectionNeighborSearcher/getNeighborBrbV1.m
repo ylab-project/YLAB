@@ -1,8 +1,8 @@
 function [vup, vdw] = getNeighborBrbV1(obj, value, idvar)
-%getNeighborBrbV1 - 座屈拘束ブレースのV1値の近傍候補を規格値から取得する
+%getNeighborBrbV1 - 座屈拘束ブレースのV1値の近傍候補を取得する
 %
-%   [vup, vdw] = getNeighborBrbV1(obj, value, idvar) は、対象変数の
-%   すべての断面リストで選択可能な材料を上下に分けて返す。
+%   [vup, vdw] = getNeighborBrbV1(obj, value, idvar) は、対象変数を使う
+%   すべての代表断面で選べる材料を上下に分けて返す。
 %
 %   入力引数:
 %     obj   - SectionNeighborSearcherインスタンス

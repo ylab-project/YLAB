@@ -17,8 +17,8 @@ properties (SetAccess = private)
   options      % オプション構造体（reqHgap, tolHgapを含む）
   idMapper_    % IDマッピングオブジェクト
   standardAccessor_ % 標準値アクセサオブジェクト
-  constraintValidator_ % 制約検証オブジェクト
   brbLength_   % 候補の断面別座屈長さを返す関数
+  isvar_       % 設計変数フラグ [nxvar×1]（偽=固定）
   dimension_   % 全断面のdimension配列（初期化時に設定）
 
   idvar2wfsCell_   % 変数ID→WFS断面リスト {nxvar×1} cell配列
@@ -41,12 +41,10 @@ end
 methods
   %% コンストラクタ
   function obj = SectionNeighborSearcher(idHgap2var, idHgap2sec, ...
-    options, idMapper, standardAccessor, constraintValidator, ...
-    dimension, brb_length)
+    options, idMapper, standardAccessor, dimension, brb_length, isvar)
   %SectionNeighborSearcher コンストラクタ
   %   obj = SectionNeighborSearcher(idHgap2var, idHgap2sec, options,
-  %     idMapper, standardAccessor, constraintValidator, dimension,
-  %     brb_length) は、
+  %     idMapper, standardAccessor, dimension, brb_length, isvar) は、
   %   近傍断面探索オブジェクトを作成します。
   %
   %   入力引数:
@@ -57,9 +55,11 @@ methods
   %                  .tolHgap: 許容梁せい差
   %     idMapper   - IDマッピングオブジェクト
   %     standardAccessor - 標準値アクセサオブジェクト
-  %     constraintValidator - 制約検証オブジェクト
   %     dimension  - 全断面のdimension配列
   %     brb_length - 断面寸法から断面別の最大座屈長さを返す関数。
+  %                  省略時は空
+  %     isvar      - 設計変数フラグ [nxvar×1]（偽=固定）。断面選定で
+  %                  可変な梁せいと固定した梁せいを区別する。
   %                  省略時は空
   
   % 引数の設定
@@ -68,10 +68,12 @@ methods
   obj.options = options;
   obj.idMapper_ = idMapper;
   obj.standardAccessor_ = standardAccessor;
-  obj.constraintValidator_ = constraintValidator;
   obj.dimension_ = dimension;
-  if nargin >= 8
+  if nargin >= 7
     obj.brbLength_ = brb_length;
+  end
+  if nargin >= 8
+    obj.isvar_ = isvar;
   end
 
   % 変数→断面マッピングを事前計算

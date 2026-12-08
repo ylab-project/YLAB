@@ -1,15 +1,16 @@
 function [vup, vdw] = getNeighborStandard(obj, value, idvar, vtype)
-%getNeighborStandard - 規格値から上下1段の候補を取得する
+%getNeighborStandard - 選べる候補断面から上下の候補値を取得する
 %
 %   [vup, vdw] = getNeighborStandard(obj, value, idvar, vtype) は、
-%   対象変数の断面リストから候補値を集め、材料は全選択肢、
-%   公称幅と公称断面積は現在値に隣接する上下1段の候補を返す。
+%   対象変数を使う代表断面が選べる候補断面から候補値を集め、材料は
+%   現在値以外の全選択肢、幅・外径・公称断面積は現在値の上下で
+%   最も近い値を返す。
 %
 %   入力引数:
 %     obj - 断面の近傍を探索するクラス
 %     value - 現在の変数値（面積の近傍では材料を含む設計変数）
 %     idvar - 変更する設計変数の番号（空なら候補なし）
-%     vtype - B・V1・V2を表す変数種別
+%     vtype - B・D・V1・V2を表す変数種別
 %
 %   出力引数:
 %     vup - 上側の候補値 [nup×1]
@@ -21,68 +22,53 @@ if isempty(idvar)
   return
 end
 
-% 種別に対応する断面形状と寸法列から対象変数を確認する。
-idsec2var = obj.idMapper_.idsec2var;
-idsec2shape = obj.idMapper_.idsec2shape;
-switch vtype
-  case PRM.WFS_B
-    istarget = idsec2shape == PRM.WFS;
-    idim = PRM.SECDIM_WFS_B;
-  case PRM.BRB_V1
-    istarget = idsec2shape == PRM.BRB;
-    idim = PRM.SECDIM_BRB_V1;
-  case PRM.BRB_V2
-    istarget = idsec2shape == PRM.BRB;
-    idim = PRM.SECDIM_BRB_V2;
-end
-if all(idsec2var(istarget, idim) ~= idvar)
-  return
-end
-idslist = obj.idMapper_.getIdSlistofVar(idvar);
-if isempty(idslist)
-  return
-end
-
-% リストごとの値を列にそろえ、同じ値をまとめて昇順に並べる。
-values = cell(numel(idslist), 1);
-for i = 1:numel(idslist)
-  switch vtype
-    case PRM.WFS_B
-      values{i} = obj.standardAccessor_.getNominalB(idslist(i));
-    case PRM.BRB_V1
-      values{i} = obj.standardAccessor_.getStandardV1(idslist(i));
-    case PRM.BRB_V2
-      p = obj.standardAccessor_.getBrbProducts(idslist(i));
-      sel = istarget & idsec2var(:, idim) == idvar & ...
-        obj.idMapper_.idSectionList == idslist(i);
-      materials = value(idsec2var(sel, PRM.SECDIM_BRB_V1));
-      values{i} = p.Anominal(ismember(p.dimension(:, ...
-        PRM.SECLIST_BRB_PRODUCT), materials));
-  end
-  values{i} = values{i}(:);
-end
-vset = unique(vertcat(values{:}));
+% 材料は、対象変数を使う全代表断面に共通するものだけを候補とする。
 if vtype == PRM.BRB_V1
-  % 共通材料はすべての対象リストで選択可能なものに限る。
-  for i = 1:numel(values)
-    vset = intersect(vset, values{i});
-  end
+  vset = obj.getBrbV1ofVar(idvar);
   vup = vset(vset > value);
   vdw = flipud(vset(vset < value));
   return
-elseif vtype == PRM.BRB_V2
-  value = value(idvar);
-  vup = vset(find(vset > value, 1));
-  vdw = vset(find(vset < value, 1, 'last'));
-  return
 end
 
-% 現在値の上下1段を選び、リストの端では片側を空にする。
-idst_cur = find(vset == value);
-idst_up = idst_cur + 1;
-idst_dw = idst_cur - 1;
-vup = reshape(vset(idst_up(idst_up <= numel(vset))), [], 1);
-vdw = reshape(vset(idst_dw(idst_dw >= 1)), [], 1);
+% 対象変数を使う代表断面ごとに、選べる候補断面の値を集める。
+mapper = obj.idMapper_;
+switch vtype
+  case PRM.WFS_B
+    idrep = find(mapper.idrepwfs2var(:, PRM.SECDIM_WFS_B) == idvar);
+    idrep2sec = mapper.idrepwfs2sec;
+    idim = PRM.SECDIM_WFS_B_NOM;
+    current = value;
+  case PRM.HSS_D
+    idrep = find(mapper.idrephss2var(:, PRM.SECDIM_HSS_D) == idvar);
+    idrep2sec = mapper.idrephss2sec;
+    idim = PRM.SECDIM_HSS_D;
+    current = value;
+  case PRM.BRB_V2
+    idrep = find(mapper.idrepbrbs2var(:, PRM.SECDIM_BRB_V2) == idvar);
+    idrep2sec = mapper.idrepbrbs2sec;
+    idrep2material = mapper.idrepbrbs2var(:, PRM.SECDIM_BRB_V1);
+    current = value(idvar);
+end
+values = cell(numel(idrep), 1);
+for i = 1:numel(idrep)
+  idsec = mapper.getSectionsWithSameRepresentative(idrep2sec(idrep(i)));
+  switch vtype
+    case {PRM.WFS_B, PRM.HSS_D}
+      dimension = obj.standardAccessor_.getValidSectionDimension(idsec);
+      values{i} = dimension(:, idim);
+    case PRM.BRB_V2
+      % 公称断面積は、代表断面の現在の材料に合う製品から集める。
+      p = obj.standardAccessor_.getValidBrbProducts(idsec);
+      values{i} = p.Anominal(p.dimension(:, PRM.SECLIST_BRB_PRODUCT) == ...
+        value(idrep2material(idrep(i))));
+  end
+end
+vset = unique(vertcat(zeros(0, 1), values{:}));
+
+% 現在値より大きい最小値と小さい最大値を選ぶ。現在値が候補の集合に
+% ない場合も同じ規則で選び、候補のない方向は空にする。
+vup = vset(find(vset > current, 1), :);
+vdw = vset(find(vset < current, 1, 'last'), :);
 
 return
 end

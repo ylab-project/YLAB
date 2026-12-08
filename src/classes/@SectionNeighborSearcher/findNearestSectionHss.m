@@ -64,20 +64,16 @@ if isempty(changed_idx)
   return
 end
 
-% 変更した代表断面に必要なカタログと有効フラグを取得
-[secdimlist_all, idsection_all] = ...
-  obj.standardAccessor_.getSectionDimension(idslist);
-isvalid_all = obj.constraintValidator_.extractValidSectionFlags(idslist);
-
 % 変更した代表断面だけを検索
 for id_ = changed_idx(:)'
   D_target = xvar(idrephss2var(id_, 1));
   t_target = xvar(idrephss2var(id_, 2));
 
-  % 有効な断面の寸法と行番号を抽出（フラグの行は断面番号）
-  isvalid_ = isvalid_all(idrephss2sec(id_), :);
-  secdimlist = secdimlist_all(isvalid_, :);
-  idsection = idsection_all(isvalid_);
+  % 代表断面に属する全断面が選べる候補断面の寸法と行番号を取得
+  idsec = obj.idMapper_.getSectionsWithSameRepresentative( ...
+    idrephss2sec(id_));
+  [secdimlist, idsection] = ...
+    obj.standardAccessor_.getValidSectionDimension(idsec);
   if isempty(idsection)
     throw_err('List', 'NoHssCandidate', idslist);
     return

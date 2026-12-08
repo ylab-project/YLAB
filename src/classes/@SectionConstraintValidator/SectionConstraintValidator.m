@@ -4,8 +4,10 @@ classdef SectionConstraintValidator < handle
   %   上下限値管理を担当します。SectionManagerから制約関連の責務を
   %   分離したクラスです。
   %
+  %   候補断面の有効断面フラグは SectionStandardAccessor が保持し、
+  %   このクラスは制限の判定結果をそこへ書き込みます。
+  %
   %   SectionConstraintValidator プロパティ:
-  %     validSectionFlagCell - 有効断面フラグ {nlist×1} cell配列
   %     isVarofSlist - 変数-断面リストマッピング [nxvar×nlist]
   %     columnBaseList - 柱脚リスト [1×ncbs] 構造体配列
   %     nlist - 断面リスト数
@@ -15,14 +17,15 @@ classdef SectionConstraintValidator < handle
   %     limitJbsSection - JBS制限チェック
   %     limitSlrSection - 細長比制限チェック
   %     limitWtRatioSection - 幅厚比制限チェック
+  %     limitBoundsSection - 設計変数の上下限による候補制限
   %     initValidSectionFlagCell - 有効断面フラグ初期化
-  %     extractValidSectionFlags - 有効断面フラグ抽出
   %     getLowerBounds - 下限値取得
   %     getUpperBounds - 上限値取得
   %
   %   例:
   %     validator = SectionConstraintValidator(secList, ...
-  %       standardAccessor, isVarofSlist, idMapper, columnBaseList);
+  %       standardAccessor, isVarofSlist, idMapper, columnBaseList, ...
+  %       lb, ub);
   %     bounds = validator.getLowerBounds(1);
   %
   %   参考:
@@ -30,11 +33,11 @@ classdef SectionConstraintValidator < handle
 
   properties (Access = private)
     % 内部実装の詳細
-    validSectionFlagCell_        % 全フェーズの有効性フラグ正本
-    currentValidSectionFlagCell_ % 現在フェーズの有効性フラグ
-    secList_                     % SectionListHandlerへの参照
+    secList_                % SectionListHandlerへの参照
     standardAccessor_       % SectionStandardAccessorへの参照
     idMapper_               % IdMapperインスタンス
+    inputLb_                % 入力の下限値 [nxvar×1]（NaN=指定なし）
+    inputUb_                % 入力の上限値 [nxvar×1]（NaN=指定なし）
   end
 
   properties (SetAccess = private)
@@ -48,7 +51,6 @@ classdef SectionConstraintValidator < handle
   properties (Dependent)
     nlist                   % 断面リスト数
     nxvar                   % 変数総数
-    validSectionFlagCell    % 有効断面フラグ全体 {nlist×1} cell配列
     % IdMapperへの委譲プロパティ
     idvar2vtype             % 変数タイプマッピング [nxvar×1]
     idsec2slist             % 断面→断面リストマッピング [nsec×1]
@@ -58,11 +60,11 @@ classdef SectionConstraintValidator < handle
 
   methods
     function obj = SectionConstraintValidator(secList, ...
-        standardAccessor, isVarofSlist, idMapper, columnBaseList)
+        standardAccessor, isVarofSlist, idMapper, columnBaseList, lb, ub)
       %SectionConstraintValidator - 断面制約と上下限を初期化する
       %   validator = SectionConstraintValidator(secList, ...
-      %     standardAccessor, isVarofSlist, idMapper, columnBaseList) は、
-      %   断面制約検証オブジェクトを作成します。
+      %     standardAccessor, isVarofSlist, idMapper, columnBaseList, ...
+      %     lb, ub) は、断面制約検証オブジェクトを作成します。
       %
       %   入力引数:
       %     secList - SectionListHandlerオブジェクト
@@ -70,18 +72,21 @@ classdef SectionConstraintValidator < handle
       %     isVarofSlist - 変数-断面リスト対応 [nxvar×nlist]
       %     idMapper - IdMapperオブジェクト
       %     columnBaseList - 柱脚リスト [1×ncbs] 構造体配列
+      %     lb - 入力で指定した設計変数の下限値 [nxvar×1]（NaN=指定なし）
+      %     ub - 入力で指定した設計変数の上限値 [nxvar×1]（NaN=指定なし）
       %
       %   出力引数:
       %     obj - 現在フェーズの上下限を持つ断面制約検証オブジェクト
       %
       %   例:
       %     validator = SectionConstraintValidator(secList, ...
-      %       standardAccessor, isVarofSlist, idMapper, columnBaseList);
+      %       standardAccessor, isVarofSlist, idMapper, columnBaseList, ...
+      %       lb, ub);
 
-      if nargin < 5
+      if nargin < 7
         error('SectionConstraintValidator:Constructor', ...
           ['secList, standardAccessor, isVarofSlist, idMapper, ' ...
-           'columnBaseListが必要です']);
+           'columnBaseList, lb, ubが必要です']);
       end
 
       % プロパティ初期化
@@ -89,8 +94,8 @@ classdef SectionConstraintValidator < handle
       obj.standardAccessor_ = standardAccessor;
       obj.isVarofSlist = isVarofSlist;
       obj.columnBaseList = columnBaseList;
-      obj.validSectionFlagCell_ = {};
-      obj.currentValidSectionFlagCell_ = {};
+      obj.inputLb_ = lb(:);
+      obj.inputUb_ = ub(:);
       obj.idMapper_ = idMapper;
       obj.initValidSectionFlagCell();
       obj.updateGlobalBounds();
@@ -128,39 +133,6 @@ classdef SectionConstraintValidator < handle
       %   出力引数:
       %     nxvar_ - 変数総数
       nxvar_ = length(obj.idMapper_.idvar2vtype);
-    end
-
-    %% get.validSectionFlagCell
-    function val = get.validSectionFlagCell(obj)
-      %get.validSectionFlagCell - 断面リスト別の有効断面フラグを取得する
-      %
-      %   val = obj.validSectionFlagCell
-      %
-      %   入力引数:
-      %     obj - SectionConstraintValidator オブジェクト
-      %
-      %   出力引数:
-      %     val - 断面リスト別の有効断面フラグのcell配列
-      val = obj.validSectionFlagCell_;
-    end
-
-    %% set.validSectionFlagCell
-    function set.validSectionFlagCell(obj, val)
-      %set.validSectionFlagCell - 断面リスト別の有効断面フラグを設定する
-      %
-      %   obj.validSectionFlagCell = val
-      %
-      %   入力引数:
-      %     obj - SectionConstraintValidator オブジェクト
-      %     val - 断面リスト別の有効断面フラグのcell配列
-      %
-      %   出力引数:
-      %     なし
-      if ~iscell(val)
-        error('SectionConstraintValidator:InvalidInput', ...
-          'validSectionFlagCellはcell配列である必要があります');
-      end
-      obj.validSectionFlagCell_ = val;
     end
 
     %% IdMapperへの委譲プロパティ
@@ -242,8 +214,10 @@ classdef SectionConstraintValidator < handle
       %   initValidSectionFlagCell(obj)
       %
       % 全断面リストに対して有効フラグを初期化する。
-      % 初期状態では全ての断面を有効とする。
+      % 初期状態では、入力で指定した設計変数の下限値・上限値を満たす
+      % 候補断面を有効とする。
       % 行は全断面（断面番号順）、列は断面リストの候補断面
+      % 結果は SectionStandardAccessor の有効断面フラグへ書き込む。
       %
       %   入力引数:
       %     obj - SectionConstraintValidator オブジェクト
@@ -252,14 +226,15 @@ classdef SectionConstraintValidator < handle
       %     なし
 
       nlist_ = obj.nlist;
-      obj.validSectionFlagCell_ = cell(nlist_, 1);
+      flags = cell(nlist_, 1);
       nsec_ = obj.idMapper_.nsec;
       nsecOfList = obj.secList_.nsecOfList;
 
       for idsList = 1:nlist_
-        obj.validSectionFlagCell_{idsList} = true(nsec_, ...
-          nsecOfList(idsList));
+        flags{idsList} = true(nsec_, nsecOfList(idsList));
       end
+      obj.standardAccessor_.validSectionFlagCell = flags;
+      obj.limitBoundsSection();
     end
 
   end

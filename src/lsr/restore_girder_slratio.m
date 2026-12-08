@@ -63,7 +63,8 @@ function xlist = restore_individual(xvar, member_girder, mstype, ...
 %
 %   xlist = restore_individual(xvar, member_girder, mstype, ...
 %     idm2s, matF, restoration, secmgr, options) は、横補剛制約に違反する
-%   代表断面を、同じ断面リスト内の最寄りの許容断面へ置き換える。
+%   代表断面を、その代表断面が選べる候補断面のうち最寄りの許容断面へ
+%   置き換える。
 %
 %   入力引数:
 %     xvar - 復元前の設計変数 [1×設計変数数]
@@ -145,9 +146,10 @@ for i=1:nstarget
   isg = istarget(i);
   sdim_ = secdim(isg,1:4);
 
-  % リストの断面性能計算（第7列は候補断面表の行番号）
+  % 該当断面の代表断面が選べる候補断面の断面性能計算
+  % （第7列は候補断面表の行番号）
   idslist_ = secdim(isg, PRM.MAPPED_SECDIM_SLIST);
-  [sdimlist, idsection_] = secmgr.getDimension(idslist_);
+  [sdimlist, idsection_] = secmgr.getValidSectionDimensionOfSrep(isg);
   n = size(sdimlist,1);
   sdimlist = [sdimlist(:,1:5) idslist_*ones(n,1) idsection_];
   sproplist = calc_secprop(sdimlist, PRM.WFS, scallop);

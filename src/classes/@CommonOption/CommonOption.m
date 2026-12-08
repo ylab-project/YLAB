@@ -300,7 +300,7 @@ classdef CommonOption
       va_(obj.self_weight_extra_factor_girder, dbl_, po_);
       va_(obj.self_weight_extra_factor_column, dbl_, po_);
       va_(obj.girder_scallop_size, dbl_, nn_);
-      va_(obj.maxiter_in_LS, dbl_, po_);
+      va_(obj.maxiter_in_LS, dbl_, nn_);
       va_(obj.maxcache, dbl_, po_);
       va_(obj.r, dbl_, po_);
       
