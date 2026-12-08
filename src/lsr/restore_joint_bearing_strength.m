@@ -340,6 +340,7 @@ for it = 1:n_target
   is_beam_cand = ismember(sdimlist_H(:, 2), B_nb);
   beam_sdim_cands = sdimlist_H(is_beam_cand, :);
   beam_cands = beam_sdim_cands(:, 1:4);
+  beam_bnom_cands = beam_sdim_cands(:, PRM.SECDIM_WFS_B_NOM);
   % calc_prop_wfs出力列: 1=A, 9=Zpy（table生成を避けて直接参照）
   beam_props = calc_prop_wfs(beam_sdim_cands, scallop);
   beam_area_cands = beam_props(:, 1);
@@ -393,6 +394,7 @@ for it = 1:n_target
 
   % 全組合せに展開
   br = repmat(repmat(beam_cands, nc1, 1), nc2, 1);
+  br_bnom = repmat(repmat(beam_bnom_cands, nc1, 1), nc2, 1);
   c1r = repmat(repelem(col_cands{1}, nb, 1), nc2, 1);
   c2r = repelem(col_cands{2}, nb*nc1, 1);
   beam_area = repmat(repmat(beam_area_cands, nc1, 1), nc2, 1);
@@ -434,7 +436,8 @@ for it = 1:n_target
   rank_value(is_ok) = area_sum(is_ok);
   [~, ord] = sortrows([double(~is_ok), rank_value, dist_all]);
 
-  % 上位5件をxvarに書き出し
+  % 上位5件をxvarに書き出し。梁幅の設計変数は公称幅なので、選んだ
+  % 候補断面の公称幅を書く
   n_top = min(n, 5);
   idvars_beam = idsec2var_(isec_beam, :);
   best_idx = ord(1);
@@ -442,7 +445,7 @@ for it = 1:n_target
     idx = ord(i);
     xvar_new = xvar;
     if idvars_beam(2) > 0
-      xvar_new(idvars_beam(2)) = br(idx, 2);
+      xvar_new(idvars_beam(2)) = br_bnom(idx);
     end
     if idvars_beam(3) > 0
       xvar_new(idvars_beam(3)) = br(idx, 3);
@@ -475,7 +478,7 @@ for it = 1:n_target
   % 集約候補: 梁B,tw,tfはmax、柱D,tはmax
   idx = best_idx;
   if idvars_beam(2) > 0
-    xvar_agg(idvars_beam(2)) = max(xvar_agg(idvars_beam(2)), br(idx, 2));
+    xvar_agg(idvars_beam(2)) = max(xvar_agg(idvars_beam(2)), br_bnom(idx));
   end
   if idvars_beam(3) > 0
     xvar_agg(idvars_beam(3)) = max(xvar_agg(idvars_beam(3)), br(idx, 3));
