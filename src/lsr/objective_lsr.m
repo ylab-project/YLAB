@@ -36,7 +36,7 @@ ids2slist = SectionManager.getSectionListMapping(secdim);
 cf = secmgr.getSectionCostFactor(ids2slist);
 cc = secmgr.propertyCalculator.getSectionCostConstant(ids2slist);
 names = {'girder', 'column', 'brace', 'hbrace'};
-mass = calc_steel_unit_mass(secdim, secmgr, A);
+mass = calc_steel_unit_mass(A, secmgr.idsec2stype);
 fval = 0;
 % 固定コストは入力部材の各区間に一度だけ計上する。
 % 通し指定による帳票集約と解析用の追加分割は計上数を変えない。
