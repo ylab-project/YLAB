@@ -69,6 +69,8 @@ addParameter(p, 'maxiter', options.maxiter_in_LS);
 addParameter(p, 'maxphase', options.maxphase);
 addParameter(p, 'fusion_keep_ratio', options.fusion_keep_ratio);
 addParameter(p, 'do_fusion_second_hd', options.do_fusion_second_hd);
+addParameter(p, 'do_fusion_inherit_parent', ...
+  options.do_fusion_inherit_parent);
 addParameter(p, 'do_fusion_section_cache', ...
   options.do_fusion_section_cache);
 addParameter(p, 'do_fusion_primitive_cache', ...
@@ -136,6 +138,7 @@ else
 end
 
 options.do_fusion_second_hd = p.Results.do_fusion_second_hd;
+options.do_fusion_inherit_parent = p.Results.do_fusion_inherit_parent;
 options.do_fusion_section_cache = p.Results.do_fusion_section_cache;
 options.do_fusion_primitive_cache = p.Results.do_fusion_primitive_cache;
 options.do_fusion_section_pruning = p.Results.do_fusion_section_pruning;

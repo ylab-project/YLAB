@@ -192,6 +192,8 @@ for i=1:size(data,1)
   switch data{i,1}
     case 'do_fusion_second_hd'
       options.do_fusion_second_hd = (data{i,2}=='Y');
+    case 'do_fusion_inherit_parent'
+      options.do_fusion_inherit_parent = (data{i,2}=='Y');
     case 'do_fusion_section_cache'
       options.do_fusion_section_cache = (data{i,2}=='Y');
     case 'do_fusion_primitive_cache'

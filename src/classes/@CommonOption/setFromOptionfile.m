@@ -32,6 +32,8 @@ for i=1:size(mat,1)
       options.consider_foundation_uplift = (mat{i,2}=='T');
     case 'do_fusion_second_hd'
       options.do_fusion_second_hd = (mat{i,2}=='T');
+    case 'do_fusion_inherit_parent'
+      options.do_fusion_inherit_parent = (mat{i,2}=='T');
     case 'do_fusion_section_cache'
       options.do_fusion_section_cache = (mat{i,2}=='T');
     case 'do_fusion_primitive_cache'
