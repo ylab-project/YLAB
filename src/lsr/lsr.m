@@ -58,8 +58,13 @@ com = prepare_lsr_worker_com(com, options.do_parallel);
 
 % 初期点も候補と同じく選定した断面と書き戻した設計変数で評価する。
 [xvar, secdim, fval, cvec] = evaluate_point(xvar);
-cache = initialize_cache();
-save_cache(secdim, fval, cvec, true);
+if do_lsfr
+  % フェーズ内で最終断面ごとに目的関数値と制約値を保持する。
+  cache = configureDictionary('cell', 'cell');
+else
+  cache = initialize_cache();
+  save_cache(secdim, fval, cvec, true);
+end
 
 % --- パラメータ設定 ---
 tau = options.tau;
@@ -194,9 +199,9 @@ for iter = start_iter+1:max_iter+1
 
   if do_lsfr
     [xlist, pflist, flist, clist, vlist, isexec, nlist0, ...
-      lsfr_history_info, sdlist] = lsfr_iteration(xvar, fval, cvec, ...
-      result, restoration, pffun, @update_lsfr_penalty_values, ...
-      com, options);
+      lsfr_history_info, sdlist, cache] = lsfr_iteration(xvar, fval, ...
+      cvec, result, restoration, pffun, @update_lsfr_penalty_values, ...
+      com, options, cache);
     nlist = size(xlist, 1);
   else
     % --- 近傍解生成 ---
