@@ -95,26 +95,6 @@ methods
     val = obj.dimension_;
   end
   
-  %% 梁せい差計算（変数ベース）
-  function [conhgap, Hgap] = calcHeightGapFromVar(obj, xvar)
-  %calcHeightGapFromVar 変数から梁せい差を計算
-  %   [conhgap, Hgap] = calcHeightGapFromVar(obj, xvar) は、
-  %   変数値から梁せい差と制約値を計算します。
-  %
-  %   入力引数:
-  %     xvar - 変数値ベクトル [nvar×1]
-  %
-  %   出力引数:
-  %     conhgap - 制約値 [ngap×1]（1-Hgap/reqHgap）
-  %     Hgap    - 梁せい差 [ngap×1]
-  
-  % 元の関数を呼び出し
-  [conhgap, Hgap] = calc_girder_height_gap_var(xvar, obj.idHgap2var, ...
-    obj.options);
-  
-  return
-  end
-  
   %% 梁せい差計算（断面寸法ベース）
   function [conhgapsec, Hgapsec] = calcHeightGapFromSection(obj, secdim)
   %calcHeightGapFromSection 断面寸法から梁せい差を計算
@@ -131,7 +111,7 @@ methods
   
   % 元の関数を呼び出し
   [conhgapsec, Hgapsec] = calc_girder_height_gap_section(...
-    secdim, obj.idHgap2sec, obj.options);
+    secdim(:, 1), obj.idHgap2sec, obj.options);
   
   return
   end

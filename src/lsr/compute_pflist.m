@@ -1,14 +1,14 @@
-function [pflist, flist, clist, vlist, isexec] = compute_pflist(pffun, ...
-  xlist, sdlist, com, options, cache, evaluation_ids)
+function [pflist, flist, clist, vlist, isexec, xlist] = ...
+  compute_pflist(pffun, xlist, sdlist, com, options, cache, evaluation_ids)
 %compute_pflist - 候補断面を並列評価
 %
-%   [pflist, flist, clist, vlist, isexec] = ...
+%   [pflist, flist, clist, vlist, isexec, xlist] = ...
 %     compute_pflist(pffun, xlist, sdlist, com, options, cache, ...
 %     evaluation_ids) は、候補を逐次・並列で評価する。
 %
 %   入力引数:
 %     pffun          - ペナルティ関数ハンドル
-%     xlist          - 候補断面配列 [lsize×nvar]
+%     xlist          - 候補生成時の設計変数 [lsize×nvar]
 %     sdlist - xlistと対の写像済み断面寸法 [nsec×7×lsize]
 %     com - 共通構造体（worker配布用com.constantを含む）
 %     options - オプション構造体（並列戦略、表示設定等）
@@ -18,9 +18,10 @@ function [pflist, flist, clist, vlist, isexec] = compute_pflist(pffun, ...
 %   出力引数:
 %     pflist - ペナルティ付き目的関数値 [lsize×1]
 %     flist  - 純粋な目的関数値 [lsize×1]
-%     clist  - 制約関数値 [lsize×numc]（各行が1断面、各列が1制約）
+%     clist  - 制約関数値 [lsize×numc]（各行が1候補、各列が1制約）
 %     vlist  - 制約違反量 [lsize×numvio]
 %     isexec - 解析実行フラグ [lsize×1] (true=新規計算, false=キャッシュ)
+%     xlist  - 選定断面から書き戻した実評価の設計変数 [lsize×nvar]
 
 % パラメータの取得
 numc = options.numc;                          % 制約関数の数（スカラー）
@@ -45,6 +46,11 @@ isexec = false(lsize, 1);                     % 実行フラグ [lsize×1]
 % 空配列の場合は早期リターン
 if lsize == 0
   return
+end
+
+% 操作値を選定済みの断面に対応させてから、全候補を同じ規則で評価する。
+for i = 1:lsize
+  xlist(i, :) = write_back_xvar(sdlist(:, :, i), com, options);
 end
 
 %% 並列実行戦略の決定と実行
@@ -395,15 +401,10 @@ function [fval, cvec, pfval, vio, isexec] = compute_individual( ...
 % キャッシュ検索
 id = [];
 isexec = false;
-if options.do_cache && ~isempty(cache.xlist)
-  % 最近傍点を高速検索（ユークリッド距離の2乗）
-  [ddd, iddd] = pdist2(cache.xlist, xvar, 'fastsquaredeuclidean', ...
-    'Smallest', 1);
-  iscached = (ddd == 0);  % 完全一致の確認
-  if any(iscached)
-    % キャッシュヒット：保存済み結果を再利用
-    id = iddd(iscached);
-    id = id(1);
+if options.do_cache && ~isempty(cache.sdlist)
+  % 同じ設計変数でも製品行が異なれば別の評価点になる。
+  id = find(all(all(cache.sdlist == secdim, 1), 2), 1);
+  if ~isempty(id)
     fval = cache.flist(id);
     cvec = cache.clist(id, :);
   end

@@ -24,6 +24,9 @@ init_logger(options.lsfr_diagnostic_file);
 % 上下限値
 lb = secmgr.lb;
 ub = secmgr.ub;
+isvar = com.design.variable.isvar;
+lb(~isvar) = com.design.variable.value(~isvar);
+ub(~isvar) = com.design.variable.value(~isvar);
 
 % 履歴準備
 trials = [];
@@ -68,7 +71,8 @@ fub = objective_lsr(secdim_ub, secmgr, com.steel_cost, com.section);
 f0 = (fub+flb)/2;
 
 % 上限断面の警告に使う部材・材料・検定位置を完全結果から取得する。
-[cvec, result] = analysis_constraint(ub, secdim_ub, com, options);
+x = write_back_xvar(secdim_ub, com, options);
+[cvec, result] = analysis_constraint(x, secdim_ub, com, options);
 check_max_section_violation(cvec, result, com, options);
 
 % LSR全体で不変の制約数と制約ラベルを共通構造体へ保存する
@@ -114,6 +118,7 @@ for idtrial = iter_set
       end
       history = [];
     end
+    x0(~isvar) = com.design.variable.value(~isvar);
     [xopt, fval, exitflag, history] = lsr(x0, com, history, options);
     save_trial
   end

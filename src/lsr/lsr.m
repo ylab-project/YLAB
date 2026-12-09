@@ -4,6 +4,8 @@ function [xopt, fopt, exitflag, history] = lsr(xvar, com, history, options)
 %   [xopt, fopt, exitflag, history] = lsr(xvar, com, history, options)
 %   は、LSRまたはLSFRの候補を同じペナルティ係数で比較する。
 %   幅厚比・群種別の復元候補は写像済み断面と対で実評価へ渡す。
+%   初期点・採用した点・再開する点の設計変数は、選ばれた断面の値に
+%   書き戻す。
 %
 %   入力引数:
 %     xvar    - 初期設計変数
@@ -54,21 +56,10 @@ consider_joint_bearing_strength = copts.consider_joint_bearing_strength;
 secmgr.idphase = options.idphase;
 com = prepare_lsr_worker_com(com, options.do_parallel);
 
-% LSFRは初期値・前フェーズの採用値を保持して断面を選ぶ。
-x0 = xvar;
-if is_pure_lsr
-  secdim = secmgr.findNearestSection(xvar, options);
-  xvar = secmgr.findNearestXvar(secdim, options);
-end
-
-% 制約評価（構造解析）
-% 初期点の断面を制約評価と目的関数評価で共有する。
-secdim = secmgr.findNearestSection(xvar, options);
-com = update_frame_data(secdim, com, options);
-cvec = analysis_constraint(xvar, secdim, com, options);
-fval = objective_lsr(secdim, secmgr, com.steel_cost, com.section);
+% 初期点も候補と同じく選定した断面と書き戻した設計変数で評価する。
+[xvar, secdim, fval, cvec] = evaluate_point(xvar);
 cache = initialize_cache();
-save_cache(xvar, fval, cvec);
+save_cache(secdim, fval, cvec, true);
 
 % --- パラメータ設定 ---
 tau = options.tau;
@@ -99,6 +90,7 @@ pffun = @(f,c) calc_penalty(f,c,muvec,tau,penalty_method,ppp);
 [pfval, vio] = pffun(fval, cvec);
 % 比較基準になる前回点の初期値（入れ子関数と共有する）
 xold = xvar;
+secdim0 = secdim;
 fvalold = fval;
 cvecold = cvec;
 nexec = 1;
@@ -130,9 +122,31 @@ else
   last_history_index = resume_index;
   restore_current_state(resume_index);
   restore_previous_state(start_iter);
-  % 復元した係数で現在点を評価し直す。履歴の pf・vio は記録として扱う
+  % 書き戻し前に評価された履歴では、変数が同じでも制約値は古い。
+  % 再開点と比較用の直前点を、それぞれ記録時の係数で履歴にも反映する。
+  [xvar, secdim, fval, cvec] = evaluate_point(xvar);
   refresh_pffun();
   [pfval, vio] = pffun(fval, cvec);
+  history.xvar(resume_index, :) = xvar;
+  history.fval(resume_index) = fval;
+  history.cvec(resume_index, :) = cvec;
+  history.pf(resume_index) = pfval;
+  history.vio(resume_index, :) = vio;
+  [xold, secdim0, fvalold, cvecold] = evaluate_point(xold);
+  if start_iter == 1
+    history.initial.xvar = xold;
+    history.initial.fval = fvalold;
+    history.initial.cvec = cvecold;
+    [history.initial.pf, history.initial.vio] = calc_penalty(fvalold, ...
+      cvecold, history.initial.muvec, tau, penalty_method, ppp);
+  else
+    row = history_index_by_iter(start_iter - 1);
+    history.xvar(row, :) = xold;
+    history.fval(row) = fvalold;
+    history.cvec(row, :) = cvecold;
+    [history.pf(row), history.vio(row, :)] = calc_penalty(fvalold, ...
+      cvecold, history.muvec(row, :), tau, penalty_method, ppp);
+  end
 end
 history = ensure_lsr_history_info(history);
 exitflag = PRM.EXITFLAG_MAXITER;
@@ -159,7 +173,6 @@ for iter = start_iter+1:max_iter+1
 
   % 採否と係数更新は、採択時に保存したfvalとcvecを基準にする。
   % 再解析では詳細結果だけを取得し、比較基準の丸め差を持ち込まない。
-  secdim = secmgr.findNearestSection(xvar, options);
   com = update_frame_data(secdim, com, options);
   member = com.member;
   idmc2m = member.column.idme;
@@ -181,8 +194,9 @@ for iter = start_iter+1:max_iter+1
 
   if do_lsfr
     [xlist, pflist, flist, clist, vlist, isexec, nlist0, ...
-      lsfr_history_info] = lsfr_iteration(xvar, fval, cvec, result, ...
-      restoration, pffun, @update_lsfr_penalty_values, com, options);
+      lsfr_history_info, sdlist] = lsfr_iteration(xvar, fval, cvec, ...
+      result, restoration, pffun, @update_lsfr_penalty_values, ...
+      com, options);
     nlist = size(xlist, 1);
   else
     % --- 近傍解生成 ---
@@ -338,7 +352,7 @@ for iter = start_iter+1:max_iter+1
 
   nlist = size(xlist,1);
   % xlist0 = xlist;
-  xlist(:,~isvar) = repmat(x0(~isvar), nlist, 1);
+  xlist(:, ~isvar) = repmat(com.design.variable.value(~isvar)', nlist, 1);
   [is_reused, reuse_index] = ismember(xlist, x_neighborhood, 'rows');
   candidate_sdlist = zeros(size(result.secdim, 1), size(result.secdim, ...
     2), nlist);
@@ -358,12 +372,12 @@ for iter = start_iter+1:max_iter+1
   if collect_lsr_timing
     stage_timer = tic;
   end
-  [pflist, flist, clist, vlist, isexec] = compute_pflist(pffun, xlist, ...
-    sdlist, com, options, cache);
+  [pflist, flist, clist, vlist, isexec, xlist] = compute_pflist( ...
+    pffun, xlist, sdlist, com, options, cache);
   if collect_lsr_timing
     time_evaluation = toc(stage_timer);
   end
-  save_cache()
+  save_cache(sdlist, flist, clist, isexec);
   end
   nexec = nexec + sum(isexec);
 
@@ -371,6 +385,9 @@ for iter = start_iter+1:max_iter+1
   vio = vlist(idpfval,:);
   cvec = clist(idpfval,:);
   fval = flist(idpfval);
+
+  % 次反復でも採用時に評価した製品行を使う。
+  secdim = sdlist(:, :, idpfval);
 
   % 履歴保存
   time = toc;
@@ -402,6 +419,31 @@ history.maxvio = maxvio;
 % xopt(secmgr.idsrep2var(secmgr.idsrep2stype==PRM.WFS,1:4))
 % xopt(secmgr.idsrep2var(secmgr.idsrep2stype==PRM.HSS,1:2))
 return
+%--------------------------------------------------------------------------
+  function [x, secdim_, fval_, cvec_] = evaluate_point(x)
+  %evaluate_point - 初期点または再開点の断面と評価値を求める
+  %
+  %   [x, secdim_, fval_, cvec_] = evaluate_point(x) は、固定値を
+  %   入力から設定し、同じ断面を使って設計変数と評価値を求める。
+  %
+  %   入力引数:
+  %     x - 断面選定に使う設計変数 [1×nx]
+  %
+  %   出力引数:
+  %     x - 選定断面から書き戻した設計変数 [1×nx]
+  %     secdim_ - 実評価した断面寸法と製品行 [nsec×7]
+  %     fval_ - 目的関数値（スカラー）
+  %     cvec_ - 制約値 [1×nc]
+
+    x(~isvar) = com.design.variable.value(~isvar);
+    secdim_ = secmgr.findNearestSection(x, options);
+    x = write_back_xvar(secdim_, com, options);
+    com = update_frame_data(secdim_, com, options);
+    cvec_ = analysis_constraint(x, secdim_, com, options);
+    fval_ = objective_lsr(secdim_, secmgr, com.steel_cost, com.section);
+
+    return
+  end
 %--------------------------------------------------------------------------
   function print_status(iter)
   %print_status - 現在の反復の評価値と制約違反を表示する
@@ -582,53 +624,34 @@ return
   %     cache - 評価済み候補のキャッシュ
 
     % 実行結果キャッシュ初期化
-    cache = struct('xlist',[],'clist',[],'flist',[]);
+    cache = struct('sdlist', [], 'clist', [], 'flist', []);
 
     return
   end
 %--------------------------------------------------------------------------
-  function save_cache(xlist_, flist_, clist_)
-  %save_cache - 新しく評価した候補をキャッシュへ保存する
+  function save_cache(sdlist_, flist_, clist_, isexec_)
+  %save_cache - 新たに評価した断面とその評価値を保存する
   %
-  %   save_cache(xlist_, flist_, clist_) は、
-  %   新しく評価した候補をキャッシュへ保存する。
+  %   save_cache(sdlist_, flist_, clist_, isexec_) は、実際に解析した
+  %   製品行と評価値を対応させて直近の指定件数を保持する。
   %
   %   入力引数:
-  %     xlist_ - 保存対象の設計変数配列
-  %     flist_ - 保存対象の目的関数値
-  %     clist_ - 保存対象の制約値
-  %     （外側の options, xlist, flist, clist, isexec を参照）
+  %     sdlist_ - 候補別の選定断面
+  %     flist_, clist_ - 候補の目的関数値と制約値
+  %     isexec_ - 今回解析した候補を表す論理配列
   %
   %   出力引数:
   %     なし（外側の cache を更新）
 
-    if nargin==0
-      xlist_ = xlist;
-      flist_ = flist;
-      clist_ = clist;
-      isexec_ = isexec;
-    else
-      isexec_ = true(1,length(xlist_));
-    end
-
-    % 実行結果キャッシュ保存
-    if options.do_cache
-      if isempty(cache.xlist)
-        cache.xlist = xlist_;
-        cache.flist = flist_;
-        cache.clist = clist_;
-      else
-        nlist_ = sum(isexec_);
-        ncache = size(cache.xlist,1);
-        if ncache+nlist_>options.maxcache
-          nnn = ncache+nlist_-options.maxcache+1;
-        else
-          nnn = 1;
-        end
-        cache.xlist = [cache.xlist(nnn:end,:); xlist_(isexec_,:)];
-        cache.flist = [cache.flist(nnn:end); flist_(isexec_)];
-        cache.clist = [cache.clist(nnn:end,:); clist_(isexec_,:)];
-      end
+    if options.do_cache && any(isexec_)
+      cache.sdlist = cat(3, cache.sdlist, sdlist_(:, :, isexec_));
+      cache.flist = [cache.flist; flist_(isexec_)];
+      cache.clist = [cache.clist; clist_(isexec_, :)];
+      ids = max(1, numel(cache.flist) - options.maxcache + 1): ...
+        numel(cache.flist);
+      cache.sdlist = cache.sdlist(:, :, ids);
+      cache.flist = cache.flist(ids, :);
+      cache.clist = cache.clist(ids, :);
     end
 
     return
@@ -823,12 +846,13 @@ return
   %     processed_iter - 処理対象の反復番号
   %     （外側の pffun, fvalold, cvecold, vio, pfval, omega, options,
   %     max_iter, muvec, r, is_pure_lsr, xold, resume_index, start_iter,
-  %     history を参照）
+  %     history, secdim0 を参照）
   %
   %   出力引数:
   %     tf - 判定結果
   %     （外側の exitflag, do_restration, xvar, fval, cvec, vio,
-  %     pfval, muvec, pffun, history, xold, fvalold, cvecold を更新）
+  %     pfval, muvec, pffun, history, xold, fvalold, cvecold, secdim,
+  %     secdim0 を更新）
 
     tf = false;
 
@@ -872,6 +896,7 @@ return
       % 更新を破棄
       if is_aborted
         xvar = xold;
+        secdim = secdim0;
         fval = fvalold;
         cvec = cvecold;
         vio = viold;
@@ -968,12 +993,13 @@ return
   %   現在の評価点を次反復の前回点として保存する。
   %
   %   入力引数:
-  %     なし（外側の xvar, cvec, fval を参照）
+  %     なし（外側の xvar, secdim, cvec, fval を参照）
   %
   %   出力引数:
-  %     なし（外側の xold, cvecold, fvalold を更新）
+  %     なし（外側の xold, secdim0, cvecold, fvalold を更新）
 
     xold = xvar;
+    secdim0 = secdim;
     cvecold = cvec;
     fvalold = fval;
     return

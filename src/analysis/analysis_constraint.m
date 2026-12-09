@@ -50,7 +50,6 @@ height_smooth = com.height_smooth;      % 梁せい平滑化固定データ
 % 共通配列の取得
 dmax = 200;   % 層間変形角の制限値（1/dmax）
 gdmax = 300;  % 梁たわみの制限値（1/gdmax）
-idvarHgap = com.Hgap.idvar;                   % 梁せい差評価用変数番号
 idvarDgap = com.Dgap.idvar;                   % 柱外径差評価用変数番号
 idsecHgap = com.Hgap.idsec;                   % 梁せい差評価用断面番号
 lcdir = com.loadcase.dir;                     % 荷重ケースの方向
@@ -321,15 +320,21 @@ else
 end
 
 %% 梁せいの差制約（呼称寸法）
-if coptions.consider_girder_height_gap_var
-  conhgapvar = calc_girder_height_gap_var(xvar, idvarHgap, options);
-else
-  conhgapvar = [];
+% 選ばれた断面の公称せいを断面リストから読み、実寸と同じ断面の組で
+% 差を取る。
+conhgapvar = [];
+if coptions.consider_girder_height_gap_var && ~isempty(idsecHgap)
+  ids = unique(idsecHgap);
+  Hnominal = zeros(size(secdim, 1), 1);
+  Hnominal(ids) = secmgr.secList.getSelectedHnominal(secdim(ids, :));
+  conhgapvar = calc_girder_height_gap_section(Hnominal, idsecHgap, ...
+    options);
 end
 
 %% 梁せいの差制約（実寸）
 if coptions.consider_girder_height_gap_section
-  conhgapsec = calc_girder_height_gap_section(secdim, idsecHgap, options);
+  conhgapsec = calc_girder_height_gap_section(secdim(:, 1), idsecHgap, ...
+    options);
 else
   conhgapsec = [];
 end
