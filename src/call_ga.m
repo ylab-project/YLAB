@@ -1,8 +1,8 @@
-function [x, fval, com] = call_ga(com, options)
+function [x, fval, com, secdim] = call_ga(com, options)
 %call_ga - 整数化した設計変数で遺伝的アルゴリズムを実行する
 %
-%   [x, fval, com] = call_ga(com, options) は、
-%   整数化した設計変数で遺伝的アルゴリズムを実行する。
+%   [x, fval, com, secdim] = call_ga(com, options) は、
+%   整数化した設計変数で探索する。0反復では初期解だけを選定する。
 %
 %   入力引数:
 %     com - 架構・断面・材料を含む共通データ
@@ -12,6 +12,7 @@ function [x, fval, com] = call_ga(com, options)
 %     x - 設計変数ベクトル
 %     fval - 目的関数値
 %     com - 架構・断面・材料を含む共通データ
+%     secdim - 0反復で選んだ初期断面 [nsec×7]（探索時は空）
 %
 
 % --- common ---
@@ -30,6 +31,15 @@ else
   x0 = secmgr.generateRandomXvar(0, com.member, lm, options);
 end
 x0 = x0(:)';
+if options.maxiter_in_LS == 0
+  % 固定成分には入力値を使い、選んだ製品行を集団生成前に返す。
+  isvar = com.design.variable.isvar;
+  x0(~isvar) = com.design.variable.value(~isvar);
+  secdim = secmgr.findNearestSection(x0, options);
+  x = write_back_xvar(secdim, com, options);
+  fval = objective_lsr(secdim, secmgr, com.steel_cost, com.section);
+  return
+end
 cvec0 = analysis_constraint_xvar(x0, com, options);
 
 % サイズ
@@ -102,6 +112,8 @@ end
 % 結果の保存
 x = xbest;
 fval = fbest;
+secdim = [];
+
 return
 %--------------------------------------------------------------------------
   function fval = objfun(intxmat)

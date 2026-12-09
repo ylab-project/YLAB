@@ -1,8 +1,8 @@
-function [x, fval, exitflag, com] = call_lsr(com, options)
+function [x, fval, exitflag, com, secdim] = call_lsr(com, options)
 %call_lsr - 局所探索の試行とフェーズを実行し最良解を選ぶ
 %
-%   [x, fval, exitflag, com] = call_lsr(com, options) は、上限断面の
-%   制約違反を確認して局所探索を実行し、試行履歴から最良解を返す。
+%   [x, fval, exitflag, com, secdim] = call_lsr(com, options) は、
+%   通常は試行履歴の最良解を、0反復では開始時の断面を返す。
 %
 %   入力引数:
 %     com     - モデルと断面リストの共通データ
@@ -12,7 +12,8 @@ function [x, fval, exitflag, com] = call_lsr(com, options)
 %     x        - 選択した設計変数 [nvar×1]
 %     fval     - 選択した解の目的関数値
 %     exitflag - 探索の終了状態
-%     com      - 制約分類と制約数を設定した共通データ
+%     com      - 共通データ（探索時は制約分類と制約数を含む）
+%     secdim   - 0反復で選んだ初期断面 [nsec×7]（探索時は空）
 
 % --- common ---
 secmgr = com.secmgr;
@@ -45,7 +46,8 @@ end
 
 % 保存先の履歴ファイルに既存の履歴がある場合は、探索の前に
 % 探索変数の形式を確認する。
-if any(secmgr.idsec2stype == PRM.BRB) && isfile(options.historyfile)
+if options.maxiter_in_LS > 0 && any(secmgr.idsec2stype == PRM.BRB) ...
+    && isfile(options.historyfile)
   names = who('-file', options.historyfile);
   if any(ismember(names, {'history', 'x0', 'xopt'}))
     marker = struct;
@@ -56,28 +58,25 @@ if any(secmgr.idsec2stype == PRM.BRB) && isfile(options.historyfile)
   end
 end
 
-% 初期ペナルティ係数
+% 初期解生成の部材情報と部材長を同じ上限断面から取得する。
 options.idphase = max_idphase;
-% ub/lb の断面を idphase 設定後に1回ずつ写像し、ペナルティ係数と
-% 制約チェックで共有する（_xvar ラッパ内の再写像を避ける）
 secdim_ub = secmgr.findNearestSection(ub, options);
-secdim_lb = secmgr.findNearestSection(lb, options);
-flb = objective_lsr(secdim_lb, secmgr, com.steel_cost, com.section);
 com = update_frame_data(secdim_ub, com, options);
-% 初期解生成の部材情報と部材長を同じ上限評価モデルから取得する。
 lm = calc_member_length_from_node(com.node, ...
   [com.member.property.idnode1 com.member.property.idnode2]);
-fub = objective_lsr(secdim_ub, secmgr, com.steel_cost, com.section);
-f0 = (fub+flb)/2;
 
-% 上限断面の警告に使う部材・材料・検定位置を完全結果から取得する。
-x = write_back_xvar(secdim_ub, com, options);
-[cvec, result] = analysis_constraint(x, secdim_ub, com, options);
-check_max_section_violation(cvec, result, com, options);
-
-% LSR全体で不変の制約数と制約ラベルを共通構造体へ保存する
-com.ncon = result.ncon;
-com.conlabel = result.conlabel;
+if options.maxiter_in_LS > 0
+  % 探索で使う初期ペナルティ係数と上限断面の制約違反を求める。
+  secdim_lb = secmgr.findNearestSection(lb, options);
+  flb = objective_lsr(secdim_lb, secmgr, com.steel_cost, com.section);
+  fub = objective_lsr(secdim_ub, secmgr, com.steel_cost, com.section);
+  f0 = (fub+flb)/2;
+  x = write_back_xvar(secdim_ub, com, options);
+  [cvec, result] = analysis_constraint(x, secdim_ub, com, options);
+  check_max_section_violation(cvec, result, com, options);
+  com.ncon = result.ncon;
+  com.conlabel = result.conlabel;
+end
 
 % 初期解
 if ~isempty(options.x0)
@@ -111,7 +110,6 @@ for idtrial = iter_set
   for idphase = start_idphase:max_idphase
     options.idtrial = idtrial;
     options.idphase = idphase;
-    options.mu = f0*options.mu0(options.idphase);
     if (idphase~=options.idphase_resume)
       if (idphase>1)
         x0 = xopt;
@@ -119,6 +117,17 @@ for idtrial = iter_set
       history = [];
     end
     x0(~isvar) = com.design.variable.value(~isvar);
+    if options.maxiter_in_LS == 0
+      % 最初の試行・開始フェーズで選んだ断面をそのまま出力に渡す。
+      secmgr.idphase = idphase;
+      secdim = secmgr.findNearestSection(x0, options);
+      x = write_back_xvar(secdim, com, options);
+      x = x(:);
+      fval = objective_lsr(secdim, secmgr, com.steel_cost, com.section);
+      exitflag = 0;
+      return
+    end
+    options.mu = f0*options.mu0(options.idphase);
     [xopt, fval, exitflag, history] = lsr(x0, com, history, options);
     save_trial
   end
@@ -129,6 +138,7 @@ best = select_best_lsr_history(trials.history, options.iter_set, ...
   max_idphase);
 x = best.xvar(:);
 fval = best.fval;
+secdim = [];
 
 % 許容解が見つからなかった場合
 if best.maxvio > PRM.TOL_MAX_VIOLATION

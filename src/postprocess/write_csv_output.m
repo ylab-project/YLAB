@@ -1,7 +1,7 @@
-function [result, com] = write_csv_output(xvar, com, options)
+function [result, com] = write_csv_output(xvar, com, options, secdim)
 %write_csv_output - 計算結果をCSVファイルに出力する
 %
-%   [result, com] = write_csv_output(xvar, com, options) は、
+%   [result, com] = write_csv_output(xvar, com, options, secdim) は、
 %   解析・断面算定の結果を Shift_JIS の CSV ファイルに
 %   書き出す。出力先は options.outputfile で指定する。
 %
@@ -9,6 +9,7 @@ function [result, com] = write_csv_output(xvar, com, options)
 %     xvar    - 設計変数ベクトル
 %     com     - 共通オブジェクト
 %     options - オプション構造体
+%     secdim  - 選定済みの断面寸法と製品行（省略時・空は出力時に選定）
 %
 %   出力引数:
 %     result  - 解析結果構造体
@@ -21,11 +22,13 @@ secdim0 = secmgr.findNearestSection(com.design.variable.value, options);
 secdim0 = apply_initial_brb_sections(secdim0, com);
 % 保存解を指定しないCHECKで、評価する設計変数が入力の仮定断面から
 % 求めた値と同じ場合は、指定製品を含む仮定断面をそのまま評価する。
-if strcmp(options.exemode, 'CHECK') && isempty(options.solutionfile) ...
-    && isequal(xvar(:), com.design.variable.value(:))
-  secdim = secdim0;
-else
-  secdim = secmgr.findNearestSection(xvar, options);
+if nargin < 4 || isempty(secdim)
+  if strcmp(options.exemode, 'CHECK') && isempty(options.solutionfile) ...
+      && isequal(xvar(:), com.design.variable.value(:))
+    secdim = secdim0;
+  else
+    secdim = secmgr.findNearestSection(xvar, options);
+  end
 end
 com = update_frame_data(secdim, com, options);
 
