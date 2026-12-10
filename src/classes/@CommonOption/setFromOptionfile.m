@@ -52,8 +52,6 @@ for i=1:size(mat,1)
       options.iter_set = str2double(mat{i,2}):str2double(mat{i,3});
     case 'maxiter_in_LS'
       options.maxiter_in_LS = str2double(mat{i,2});
-    case 'maxcache'
-      options.maxcache = str2double(mat{i,2});
     case 'algorithm'
       options.algorithm = char(mat{i,2});
     case 'max_fusion_depth'

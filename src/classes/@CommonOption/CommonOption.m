@@ -38,7 +38,6 @@ classdef CommonOption
     do_restration_asr(1,1) logical = true
     % cgsr/jbs 集約復元（フェーズ1a: 単純 max/min 集約）
     do_aggregated_restore(1,1) logical = true
-    do_cache(1,1) logical = false
     do_SA(1,1) logical = false
     discretization(1,1) logical = true
     do_writeout_pdf(1,1) logical = false;
@@ -213,7 +212,6 @@ classdef CommonOption
     iter_set (1,:) double {mustBePositive} = 1
     maxiter_in_LS (1,1) double {mustBeNonnegative} = inf
     maxphase (1,1) double {mustBeNonnegative} = inf
-    maxcache (1,1) double {mustBeNonnegative} = 200
 
     % 画面出力
     display(1,:) char {mustBeMember(display, {'None', 'Iter10', ...
@@ -303,7 +301,6 @@ classdef CommonOption
       va_(obj.self_weight_extra_factor_column, dbl_, po_);
       va_(obj.girder_scallop_size, dbl_, nn_);
       va_(obj.maxiter_in_LS, dbl_, nn_);
-      va_(obj.maxcache, dbl_, po_);
       va_(obj.r, dbl_, po_);
       
       % 必須パスの検証

@@ -71,9 +71,6 @@ end
 if do_lsfr
   % フェーズ内で最終断面ごとに目的関数値と制約値を保持する。
   cache = configureDictionary('cell', 'cell');
-else
-  cache = initialize_cache();
-  save_cache(secdim, fval, cvec, true);
 end
 
 % --- パラメータ設定 ---
@@ -211,6 +208,7 @@ for iter = start_iter+1:max_iter+1
       cvec, result, restoration, pffun, @update_lsfr_penalty_values, ...
       com, options, cache);
     nlist = size(xlist, 1);
+    nexec = nexec + sum(isexec);
   else
     % --- 近傍解生成 ---
     if collect_lsr_timing
@@ -385,14 +383,13 @@ for iter = start_iter+1:max_iter+1
   if collect_lsr_timing
     stage_timer = tic;
   end
-  [pflist, flist, clist, vlist, isexec, xlist] = compute_pflist( ...
-    pffun, xlist, sdlist, com, options, cache);
+  [pflist, flist, clist, vlist, xlist] = compute_pflist(pffun, ...
+    xlist, sdlist, com, options);
   if collect_lsr_timing
     time_evaluation = toc(stage_timer);
   end
-  save_cache(sdlist, flist, clist, isexec);
+  nexec = nexec + nlist;
   end
-  nexec = nexec + sum(isexec);
 
   [xvar, pfval, idpfval] = select_minpf(xlist, pflist);
   vio = vlist(idpfval,:);
@@ -620,52 +617,6 @@ return
     x = xlist(id,:);
     fval= flist(id);
     vio = violist(id,:);
-
-    return
-  end
-%--------------------------------------------------------------------------
-  function cache = initialize_cache
-  %initialize_cache - 実評価結果を保存するキャッシュを初期化する
-  %
-  %   cache = initialize_cache は、
-  %   実評価結果を保存するキャッシュを初期化する。
-  %
-  %   入力引数:
-  %     なし
-  %
-  %   出力引数:
-  %     cache - 評価済み候補のキャッシュ
-
-    % 実行結果キャッシュ初期化
-    cache = struct('sdlist', [], 'clist', [], 'flist', []);
-
-    return
-  end
-%--------------------------------------------------------------------------
-  function save_cache(sdlist_, flist_, clist_, isexec_)
-  %save_cache - 新たに評価した断面とその評価値を保存する
-  %
-  %   save_cache(sdlist_, flist_, clist_, isexec_) は、実際に解析した
-  %   製品行と評価値を対応させて直近の指定件数を保持する。
-  %
-  %   入力引数:
-  %     sdlist_ - 候補別の選定断面
-  %     flist_, clist_ - 候補の目的関数値と制約値
-  %     isexec_ - 今回解析した候補を表す論理配列
-  %
-  %   出力引数:
-  %     なし（外側の cache を更新）
-
-    if options.do_cache && any(isexec_)
-      cache.sdlist = cat(3, cache.sdlist, sdlist_(:, :, isexec_));
-      cache.flist = [cache.flist; flist_(isexec_)];
-      cache.clist = [cache.clist; clist_(isexec_, :)];
-      ids = max(1, numel(cache.flist) - options.maxcache + 1): ...
-        numel(cache.flist);
-      cache.sdlist = cache.sdlist(:, :, ids);
-      cache.flist = cache.flist(ids, :);
-      cache.clist = cache.clist(ids, :);
-    end
 
     return
   end

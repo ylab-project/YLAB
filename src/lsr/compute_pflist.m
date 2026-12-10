@@ -1,10 +1,10 @@
-function [pflist, flist, clist, vlist, isexec, xlist] = ...
-  compute_pflist(pffun, xlist, sdlist, com, options, cache, evaluation_ids)
+function [pflist, flist, clist, vlist, xlist] = compute_pflist(pffun, ...
+  xlist, sdlist, com, options, evaluation_ids)
 %compute_pflist - 候補断面を並列評価
 %
-%   [pflist, flist, clist, vlist, isexec, xlist] = ...
-%     compute_pflist(pffun, xlist, sdlist, com, options, cache, ...
-%     evaluation_ids) は、候補を逐次・並列で評価する。
+%   [pflist, flist, clist, vlist, xlist] = ...
+%     compute_pflist(pffun, xlist, sdlist, com, options, evaluation_ids)
+%   は、候補を逐次・並列で評価する。
 %
 %   入力引数:
 %     pffun          - ペナルティ関数ハンドル
@@ -12,7 +12,6 @@ function [pflist, flist, clist, vlist, isexec, xlist] = ...
 %     sdlist - xlistと対の写像済み断面寸法 [nsec×7×lsize]
 %     com - 共通構造体（worker配布用com.constantを含む）
 %     options - オプション構造体（並列戦略、表示設定等）
-%     cache   - キャッシュ構造体（既計算結果の再利用）
 %     evaluation_ids - 候補ごとの安定したSubstream番号（省略可）
 %
 %   出力引数:
@@ -20,14 +19,13 @@ function [pflist, flist, clist, vlist, isexec, xlist] = ...
 %     flist  - 純粋な目的関数値 [lsize×1]
 %     clist  - 制約関数値 [lsize×numc]（各行が1候補、各列が1制約）
 %     vlist  - 制約違反量 [lsize×numvio]
-%     isexec - 解析実行フラグ [lsize×1] (true=新規計算, false=キャッシュ)
 %     xlist  - 選定断面から書き戻した実評価の設計変数 [lsize×nvar]
 
 % パラメータの取得
 numc = options.numc;                          % 制約関数の数（スカラー）
 numvio = options.numvio;                      % 制約違反の数（スカラー）
 lsize = size(xlist, 1);                       % 評価する断面候補の数
-if nargin < 7 || isempty(evaluation_ids)
+if nargin < 6 || isempty(evaluation_ids)
   evaluation_ids = (1:lsize)';
 end
 if isfield(com, 'constant')
@@ -41,7 +39,6 @@ flist = zeros(lsize, 1);                      % 目的関数値 [lsize×1]
 pflist = zeros(lsize, 1);             % ペナルティ付き [lsize×1]
 clist = zeros(lsize, numc);                   % 制約関数値 [lsize×numc]
 vlist = zeros(lsize, numvio);                 % 制約違反量 [lsize×numvio]
-isexec = false(lsize, 1);                     % 実行フラグ [lsize×1]
 
 % 空配列の場合は早期リターン
 if lsize == 0
@@ -99,10 +96,10 @@ return
   %
   %   入力引数:
   %     なし（外側の lsize, xlist, sdlist, evaluation_ids, pffun, com,
-  %     options, cache を参照）
+  %     options を参照）
   %
   %   出力引数:
-  %     なし（外側の flist, clist, pflist, vlist, isexec を更新）
+  %     なし（外側の flist, clist, pflist, vlist を更新）
   %
   %   備考:
   %     単一の乱数ストリームを使用して順番に各断面を評価。
@@ -117,9 +114,9 @@ return
     % タスクIDごとに異なる乱数系列を使用（再現性の保証）
     stream.Substream = evaluation_ids(id);
 
-    [flist(id), clist(id, :), pflist(id), vlist(id, :), ...
-      isexec(id)] = compute_individual(xlist(id, :), ...
-      sdlist(:, :, id), pffun, com, options, cache);
+    [flist(id), clist(id, :), pflist(id), vlist(id, :)] = ...
+      compute_individual(xlist(id, :), sdlist(:, :, id), pffun, ...
+      com, options);
   end
 
   % 元の乱数ストリームに戻す
@@ -135,10 +132,10 @@ return
   %
   %   入力引数:
   %     なし（外側の lsize, xlist, sdlist, evaluation_ids, pffun, com,
-  %     options, cache, use_worker_cache を参照）
+  %     options, use_worker_cache を参照）
   %
   %   出力引数:
-  %     なし（外側の flist, clist, pflist, vlist, isexec を更新）
+  %     なし（外側の flist, clist, pflist, vlist を更新）
   %
   %   備考:
   %     各ワーカーに独立した乱数ストリームを供給し、細粒度並列化。
@@ -165,9 +162,9 @@ return
       stream = stream_constant.Value;
       prev_stream = RandStream.setGlobalStream(stream);
       stream.Substream = evaluation_ids(id);
-      [flist(id), clist(id, :), pflist(id), vlist(id, :), ...
-        isexec(id)] = compute_individual(xlist(id, :), ...
-        sdlist(:, :, id), pffun, com, options, cache);
+      [flist(id), clist(id, :), pflist(id), vlist(id, :)] = ...
+        compute_individual(xlist(id, :), sdlist(:, :, id), pffun, ...
+        com, options);
       RandStream.setGlobalStream(prev_stream);
     end
   else
@@ -177,9 +174,9 @@ return
       prev_stream = RandStream.setGlobalStream(stream);
       stream.Substream = evaluation_ids(id);
       worker_com = worker_com_cache.Value; %#ok<PFBNS>
-      [flist(id), clist(id, :), pflist(id), vlist(id, :), ...
-        isexec(id)] = compute_individual(xlist(id, :), ...
-        sdlist(:, :, id), pffun, worker_com, options, cache);
+      [flist(id), clist(id, :), pflist(id), vlist(id, :)] = ...
+        compute_individual(xlist(id, :), sdlist(:, :, id), pffun, ...
+        worker_com, options);
       RandStream.setGlobalStream(prev_stream);
     end
   end
@@ -195,10 +192,10 @@ return
   %
   %   入力引数:
   %     なし（外側の lsize, xlist, sdlist, evaluation_ids, pffun,
-  %     com, options, cache, use_worker_cache, display_mode を参照）
+  %     com, options, use_worker_cache, display_mode を参照）
   %
   %   出力引数:
-  %     なし（外側の flist, clist, pflist, vlist, isexec を更新）
+  %     なし（外側の flist, clist, pflist, vlist を更新）
   %
   %   備考:
   %     タスクをワーカー数分のブロックに分割して並列実行。
@@ -245,10 +242,10 @@ return
   % 各ブロックをワーカーに非同期投入
   for iw = 1:num_blocks
     start_times{iw} = tic;
-    futures(iw) = parfeval(pool, @evaluate_block, 5, ...
+    futures(iw) = parfeval(pool, @evaluate_block, 4, ...
       xlist(blocks{iw}, :), sdlist(:, :, blocks{iw}), ...
       evaluation_ids(blocks{iw}), pffun, worker_com_cache, ...
-      stream_constant, options, cache);
+      stream_constant, options);
   end
 
   % 実行時間計測開始
@@ -259,8 +256,7 @@ return
   % 完了順に結果を収集（動的負荷分散）
   for iw = 1:num_blocks
     % fetchNextで最初に完了したタスクの結果を取得
-    [completed, fl_blk, cl_blk, pf_blk, vl_blk, ex_blk] = ...
-      fetchNext(futures);
+    [completed, fl_blk, cl_blk, pf_blk, vl_blk] = fetchNext(futures);
     durations(completed) = toc(start_times{completed});
 
     % ブロックのインデックスを取得
@@ -271,7 +267,6 @@ return
     clist(ids, :) = cl_blk;
     pflist(ids) = pf_blk;
     vlist(ids, :) = vl_blk;
-    isexec(ids) = ex_blk;
   end
 
   % 実行時間を表示（デバッグ用）
@@ -375,13 +370,13 @@ return
 end
 
 %--------------------------------------------------------------------------
-function [fval, cvec, pfval, vio, isexec] = compute_individual( ...
-  xvar, secdim, pffun, com, options, cache)
+function [fval, cvec, pfval, vio] = compute_individual(xvar, secdim, ...
+  pffun, com, options)
 %compute_individual - 単一の候補断面を評価
 %
-%   [fval, cvec, pfval, vio, isexec] = compute_individual( ...
-%     xvar, secdim, pffun, com, options, cache) は、保存済みの値を
-%   再利用し、未評価の候補だけを解析する。
+%   [fval, cvec, pfval, vio] = compute_individual(xvar, secdim, ...
+%     pffun, com, options) は、選定済みの断面で架構を更新して解析し、
+%   目的関数値と制約値を求める。
 %
 %   入力引数:
 %     xvar    - 設計変数ベクトル [1×nvar]
@@ -389,34 +384,17 @@ function [fval, cvec, pfval, vio, isexec] = compute_individual( ...
 %     pffun   - ペナルティ関数ハンドル
 %     com     - 共通構造体
 %     options - オプション構造体
-%     cache   - キャッシュ構造体
 %
 %   出力引数:
 %     fval   - 目的関数値（スカラー）
 %     cvec   - 制約関数値 [1×numc]
 %     pfval  - ペナルティ付き目的関数値（スカラー）
 %     vio    - 制約違反量 [1×numvio]
-%     isexec - 実行フラグ（true=新規計算, false=キャッシュ）
 
-% キャッシュ検索
-id = [];
-isexec = false;
-if options.do_cache && ~isempty(cache.sdlist)
-  % 同じ設計変数でも製品行が異なれば別の評価点になる。
-  id = find(all(all(cache.sdlist == secdim, 1), 2), 1);
-  if ~isempty(id)
-    fval = cache.flist(id);
-    cvec = cache.clist(id, :);
-  end
-end
-
-% キャッシュミスの場合は新規計算
-if isempty(id)
-  com = update_frame_data(secdim, com, options);
-  cvec = analysis_constraint(xvar, secdim, com, options);
-  fval = objective_lsr(secdim, com.secmgr, com.steel_cost, com.section);
-  isexec = true;
-end
+% 選定済みの断面で架構を更新し、制約と目的関数を評価する。
+com = update_frame_data(secdim, com, options);
+cvec = analysis_constraint(xvar, secdim, com, options);
+fval = objective_lsr(secdim, com.secmgr, com.steel_cost, com.section);
 
 % ペナルティ関数の適用
 [pfval, vio] = pffun(fval, cvec);
@@ -465,14 +443,14 @@ return
 end
 
 %--------------------------------------------------------------------------
-function [flist_block, clist_block, pflist_block, vlist_block, ...
-  isexec_block] = evaluate_block(xlist, sdlist, evaluation_ids, ...
-  pffun, worker_com_cache, stream_constant, options, cache)
+function [flist_block, clist_block, pflist_block, vlist_block] = ...
+  evaluate_block(xlist, sdlist, evaluation_ids, pffun, ...
+  worker_com_cache, stream_constant, options)
 %evaluate_block - ワーカーでブロック内タスクを連続実行
 %
-%   [flist_block, clist_block, pflist_block, vlist_block, ...
-%     isexec_block] = evaluate_block(xlist, sdlist, evaluation_ids, ...
-%     pffun, worker_com_cache, stream_constant, options, cache) は、
+%   [flist_block, clist_block, pflist_block, vlist_block] = ...
+%     evaluate_block(xlist, sdlist, evaluation_ids, pffun, ...
+%     worker_com_cache, stream_constant, options) は、
 %   同じワーカー内で候補を順に評価する。
 %
 %   入力引数:
@@ -483,14 +461,12 @@ function [flist_block, clist_block, pflist_block, vlist_block, ...
 %     worker_com_cache - worker配布用の共通構造体キャッシュ
 %     stream_constant - 共有された乱数ストリーム（Constant）
 %     options - オプション構造体
-%     cache - キャッシュ構造体
 %
 %   出力引数:
 %     flist_block - ブロック内の目的関数値
 %     clist_block - ブロック内の制約関数値
 %     pflist_block - ブロック内のペナルティ付き目的関数値
 %     vlist_block - ブロック内の違反量
-%     isexec_block - ブロック内の実行フラグ
 
 % オプションから制約数を取得
 numc = options.numc;      % 制約関数の数
@@ -502,7 +478,6 @@ flist_block = zeros(block_size, 1);
 clist_block = zeros(block_size, numc);
 pflist_block = zeros(block_size, 1);
 vlist_block = zeros(block_size, numvio);
-isexec_block = false(block_size, 1);
 
 % 空ブロックの場合は早期リターン
 if block_size == 0
@@ -523,8 +498,8 @@ for k = 1:block_size
   stream.Substream = evaluation_ids(k);
 
   [flist_block(k), clist_block(k, :), pflist_block(k), ...
-    vlist_block(k, :), isexec_block(k)] = compute_individual( ...
-    xlist(k, :), sdlist(:, :, k), pffun, com, options, cache);
+    vlist_block(k, :)] = compute_individual(xlist(k, :), ...
+    sdlist(:, :, k), pffun, com, options);
 end
 
 % 元の乱数ストリームに戻す

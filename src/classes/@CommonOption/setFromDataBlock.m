@@ -208,8 +208,6 @@ for i=1:size(data,1)
       if ~isfinite(options.maxiter_in_LS)
         options.maxiter_in_LS = data{i,2};
       end
-    case 'maxcache'
-      options.maxcache = data{i,2};
     case 'algorithm'
       options.algorithm = char(data{i,2});
     case 'max_fusion_depth'
