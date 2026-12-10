@@ -322,13 +322,14 @@ end
 %% 梁せいの差制約（呼称寸法）
 % 選ばれた断面の公称せいを断面リストから読み、実寸と同じ断面の組で
 % 差を取る。
-conhgapvar = [];
-if coptions.consider_girder_height_gap_var && ~isempty(idsecHgap)
+if coptions.consider_girder_height_gap_var
   ids = unique(idsecHgap);
   Hnominal = zeros(size(secdim, 1), 1);
   Hnominal(ids) = secmgr.secList.getSelectedHnominal(secdim(ids, :));
   conhgapvar = calc_girder_height_gap_section(Hnominal, idsecHgap, ...
     options);
+else
+  conhgapvar = [];
 end
 
 %% 梁せいの差制約（実寸）

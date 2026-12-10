@@ -14,9 +14,9 @@ function H = getSelectedHnominal(obj, secdim)
 H = zeros(size(secdim, 1), 1);
 lists = secdim(:, PRM.MAPPED_SECDIM_SLIST);
 for il = reshape(unique(lists), 1, [])
-  ids = lists == il;
-  rows = secdim(ids, PRM.MAPPED_SECDIM_SECTION);
-  H(ids) = obj.dimension_array{il}(rows, PRM.SECDIM_WFS_H_NOM);
+  is_list = lists == il;
+  rows = secdim(is_list, PRM.MAPPED_SECDIM_SECTION);
+  H(is_list) = obj.dimension_array{il}(rows, PRM.SECDIM_WFS_H_NOM);
 end
 
 return

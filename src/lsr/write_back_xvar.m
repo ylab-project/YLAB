@@ -19,9 +19,9 @@ isvar = com.design.variable.isvar(:);
 ids = com.secmgr.idrepwfs2sec;
 if ~isempty(ids)
   idvar = com.secmgr.idrepwfs2var(:, PRM.SECDIM_WFS_H);
-  selected = isvar(idvar) & secdim(ids, PRM.MAPPED_SECDIM_SECTION) > 0;
-  ids = ids(selected);
-  [idvar, first] = unique(idvar(selected));
+  is_selected = isvar(idvar) & secdim(ids, PRM.MAPPED_SECDIM_SECTION) > 0;
+  ids = ids(is_selected);
+  [idvar, first] = unique(idvar(is_selected));
   if ~isempty(idvar)
     xvar(idvar) = com.secmgr.secList.getSelectedHnominal( ...
       secdim(ids(first), :));
