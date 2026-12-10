@@ -4,8 +4,7 @@ function [xopt, fopt, exitflag, history] = lsr(xvar, com, history, options)
 %   [xopt, fopt, exitflag, history] = lsr(xvar, com, history, options)
 %   は、LSRまたはLSFRの候補を同じペナルティ係数で比較する。
 %   幅厚比・群種別の復元候補は写像済み断面と対で実評価へ渡す。
-%   初期点・採用した点・再開する点の設計変数は、選ばれた断面の値に
-%   書き戻す。
+%   LSRは採用候補の操作値、LSFRは選定断面の値から次の近傍を求める。
 %
 %   入力引数:
 %     xvar    - 初期設計変数
@@ -66,7 +65,7 @@ if ~isempty(history)
   xvar = history.xvar(resume_index, :);
 end
 
-% 選定した断面と書き戻した設計変数で、探索を始める点を評価する。
+% 現フェーズの初期点または履歴から復元した点を評価する。
 [xvar, secdim, fval, cvec] = evaluate_point(xvar);
 if do_lsfr
   % フェーズ内で最終断面ごとに目的関数値と制約値を保持する。
@@ -190,6 +189,9 @@ for iter = start_iter+1:max_iter+1
   mtype = member.property.type;
   cgsr = com.cgsr;
   Dgap = com.Dgap;
+  if do_lsfr
+    xvar = write_back_xvar(secdim, com, options);
+  end
   [~, result, restoration] = analysis_constraint(xvar, secdim, com, ...
     options);
   cxl = result.cxl;
@@ -383,7 +385,7 @@ for iter = start_iter+1:max_iter+1
   if collect_lsr_timing
     stage_timer = tic;
   end
-  [pflist, flist, clist, vlist, xlist] = compute_pflist(pffun, ...
+  [pflist, flist, clist, vlist] = compute_pflist(pffun, ...
     xlist, sdlist, com, options);
   if collect_lsr_timing
     time_evaluation = toc(stage_timer);
@@ -440,14 +442,21 @@ return
   %     x - 断面選定に使う設計変数 [1×nx]
   %
   %   出力引数:
-  %     x - 選定断面から書き戻した設計変数 [1×nx]
+  %     x - 初期点または再開点の探索基点 [1×nx]
   %     secdim_ - 実評価した断面寸法と製品行 [nsec×7]
   %     fval_ - 目的関数値（スカラー）
   %     cvec_ - 制約値 [1×nc]
 
     x(~isvar) = com.design.variable.value(~isvar);
     secdim_ = secmgr.findNearestSection(x, options);
-    x = write_back_xvar(secdim_, com, options);
+    if is_pure_lsr && isempty(history)
+      % 新しいフェーズでは規格に合わせた基点から初期断面を選び直す。
+      x = secmgr.findNearestXvar(secdim_, options);
+      x(~isvar) = com.design.variable.value(~isvar);
+      secdim_ = secmgr.findNearestSection(x, options);
+    elseif do_lsfr
+      x = write_back_xvar(secdim_, com, options);
+    end
     com = update_frame_data(secdim_, com, options);
     cvec_ = analysis_constraint(x, secdim_, com, options);
     fval_ = objective_lsr(secdim_, secmgr, com.steel_cost, com.section);

@@ -1,14 +1,14 @@
-function [pflist, flist, clist, vlist, xlist] = compute_pflist(pffun, ...
+function [pflist, flist, clist, vlist] = compute_pflist(pffun, ...
   xlist, sdlist, com, options, evaluation_ids)
 %compute_pflist - 候補断面を並列評価
 %
-%   [pflist, flist, clist, vlist, xlist] = ...
+%   [pflist, flist, clist, vlist] = ...
 %     compute_pflist(pffun, xlist, sdlist, com, options, evaluation_ids)
 %   は、候補を逐次・並列で評価する。
 %
 %   入力引数:
 %     pffun          - ペナルティ関数ハンドル
-%     xlist          - 候補生成時の設計変数 [lsize×nvar]
+%     xlist          - 候補の制約評価に使う設計変数 [lsize×nvar]
 %     sdlist - xlistと対の写像済み断面寸法 [nsec×7×lsize]
 %     com - 共通構造体（worker配布用com.constantを含む）
 %     options - オプション構造体（並列戦略、表示設定等）
@@ -19,7 +19,6 @@ function [pflist, flist, clist, vlist, xlist] = compute_pflist(pffun, ...
 %     flist  - 純粋な目的関数値 [lsize×1]
 %     clist  - 制約関数値 [lsize×numc]（各行が1候補、各列が1制約）
 %     vlist  - 制約違反量 [lsize×numvio]
-%     xlist  - 選定断面から書き戻した実評価の設計変数 [lsize×nvar]
 
 % パラメータの取得
 numc = options.numc;                          % 制約関数の数（スカラー）
@@ -43,11 +42,6 @@ vlist = zeros(lsize, numvio);                 % 制約違反量 [lsize×numvio]
 % 空配列の場合は早期リターン
 if lsize == 0
   return
-end
-
-% 操作値を選定済みの断面に対応させてから、全候補を同じ規則で評価する。
-for i = 1:lsize
-  xlist(i, :) = write_back_xvar(sdlist(:, :, i), com, options);
 end
 
 %% 並列実行戦略の決定と実行
