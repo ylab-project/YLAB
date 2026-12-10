@@ -26,7 +26,7 @@ function [exitflag, result, com] = YLAB(varargin) %#ok<STOUT>
 %     phase        - 開始フェーズ番号
 %     iter         - 開始繰返し番号
 %     maxphase     - 最大フェーズ数（計算時間制御）
-%     maxiter      - 最大繰返し数（計算時間制御）
+%     maxiter      - 最大繰返し数（0はOPTの初期解だけを評価）
 %     numworkers   - 並列プールのワーカー数。整数、またはPコアと
 %                    Eコアを含む有効物理コア数に対する割合 'N%'
 %                    省略時は '100%'
