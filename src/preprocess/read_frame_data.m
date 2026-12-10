@@ -516,7 +516,7 @@ loadcase = set_loadcase_block(dbc);
 com.loadcase = loadcase;
 com.nlc = size(loadcase,1);
 
-% 未使用行の判定が終わった読込境界で、下流のフラグを論理型にする。
+% 未使用行の判定が終わったので、後段で使うフラグを論理型にする。
 com.design.variable.isvar = com.design.variable.isvar > 0;
 
 return

@@ -9,7 +9,7 @@ function [lkc, lbc_max, result] = calc_column_buckling_length(Iy, ...
 %     nominal_joint, nominal, idmc2nc, options, beta, ilc, ...
 %     col_idstory, braced, kcUser) は、
 %   構造骨組みにおける柱部材の座屈長さを算出する。柱以外の部材の
-%   座屈長さは呼び出し側の責務とし、本関数は返さない。第3出力を
+%   座屈長さは呼び出し側で求め、本関数は返さない。第3出力を
 %   要求した場合だけ、座屈長さ係数と帳票用中間値を返す。
 %
 %   入力引数:

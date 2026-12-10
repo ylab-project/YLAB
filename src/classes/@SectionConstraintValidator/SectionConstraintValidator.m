@@ -1,7 +1,7 @@
 classdef SectionConstraintValidator < handle
   %SectionConstraintValidator 断面制約検証クラス
   %   SectionConstraintValidatorは、断面の制約チェック、有効性検証、
-  %   上下限値管理を担当します。SectionManagerから制約関連の責務を
+  %   上下限値管理を担当します。SectionManagerから制約関連の処理を
   %   分離したクラスです。
   %
   %   候補断面の有効断面フラグは SectionStandardAccessor が保持し、

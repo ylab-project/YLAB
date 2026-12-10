@@ -498,7 +498,7 @@ return
     total_ = r_n_ + r_bx_ + r_by_;
     warn_axial_bending = warn_axial_bending || total_ > 1.0;
     warn_shear = warn_shear || tau_ > 1.0;
-    % 検定比は SS7 互換で小数2桁切り上げ表示(丸め規則を一元化)
+    % 検定比は SS7 互換で小数2桁切り上げ表示(丸めは fmt_ratio に任せる)
     fmt2 = @(r) fmt_ratio(r, true);
     sccbody{irow_, 10} = label_;
     sccbody{irow_, 11} = fmt_ceil_abs(Z_val_ * 1e-3, 0);

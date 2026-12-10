@@ -4,8 +4,8 @@ function [cvec, result, restoration] = analysis_constraint_xvar( ...
 %
 %   [cvec, result, restoration] =
 %     analysis_constraint_xvar(xvar, com, options) は、設計変数から
-%   断面寸法を写像し、得られた評価ペアで analysis_constraint を
-%   実行する。写像済み断面を持たない境界で使用する。
+%   断面寸法を選び、設計変数とその断面で analysis_constraint を
+%   実行する。断面を選んでいない呼び出し元から使う。
 %
 %   入力引数:
 %     xvar    - 設計変数ベクトル [nvar×1]
@@ -18,7 +18,7 @@ function [cvec, result, restoration] = analysis_constraint_xvar( ...
 %     restoration - 復元用データ構造体
 %
 %   備考:
-%     - xvar は正規化せず、渡された評価点のまま写像する。
+%     - xvar は正規化せず、渡された評価点のまま断面を選ぶ。
 %     - nargout をそのまま本体へ転送する。要求出力数で本体を呼ぶこと
 %       で、候補評価では完全結果を生成せず出力分離を保つ。
 %     - 関連関数: analysis_constraint

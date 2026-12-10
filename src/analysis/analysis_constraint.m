@@ -10,7 +10,7 @@ function [cvec, result, restoration] = analysis_constraint( ...
 %
 %   入力引数:
 %     xvar    - 設計変数ベクトル [nvar×1]
-%     secdim  - xvar から写像済みの断面寸法 [nsec×7]
+%     secdim  - xvar に対応する断面寸法 [nsec×7]
 %     com     - 評価断面でupdate_frame_dataを適用済みの共通データ
 %     options - 解析オプション構造体
 %
@@ -20,10 +20,9 @@ function [cvec, result, restoration] = analysis_constraint( ...
 %     restoration - 復元用データ構造体
 %
 %   備考:
-%     - xvar と secdim は同一評価点の整合ペアであることを前提とし、
-%       本関数では対応検査も再写像も行わない。写像は呼出し側の責務
-%       とする。設計変数だけを持つ境界では analysis_constraint_xvar
-%       を使う。
+%     - secdim は呼び出し元が xvar に対応させて渡す。本関数は両者の
+%       対応を検査せず、断面を選び直さない。設計変数だけを渡す
+%       呼び出し元は analysis_constraint_xvar を使う。
 %     - 関連関数: analysis_constraint_xvar, analysis_frame,
 %       eval_nominal_allowable_stress_ratio
 
@@ -526,7 +525,7 @@ result.idjbs = idjbs;
 result.cxl = cxl;
 result.cyl = cyl;
 result.felement = felement;
-% 節点重量は全荷重と自重が確定した分析境界で一元化する
+% 全荷重と自重が確定したここで節点重量を一度だけ求める
 result.nodal_weight = calc_nodal_weight(com, sw, cxl, cyl, lm, idm2n);
 result.state = state;
 result.id_center_sel = stress_result.id_center_sel;

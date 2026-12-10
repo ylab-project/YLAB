@@ -6,7 +6,7 @@ function [fval, fdetail, cost] = objective_lsr(secdim, secmgr, ...
 %     steel_cost, section, A) は、解析用分割に依存しない積算値を計算する。
 %
 %   入力引数:
-%     secdim     - 写像済み断面寸法 [nsec×7]
+%     secdim     - 設計変数に対応する断面寸法 [nsec×7]
 %     secmgr     - 断面管理オブジェクト
 %     steel_cost - parse_steel_costで確定した積算用固定入力
 %     section    - 柱断面と柱脚断面
@@ -24,8 +24,8 @@ function [fval, fdetail, cost] = objective_lsr(secdim, secmgr, ...
 %       column.joint_top, column.joint_bottom - 柱頭・柱脚の仕口長 (mm)
 %
 %   備考:
-%     - 断面写像は呼出し側の責務とする。設計変数だけを持つ境界では
-%       objective_lsr_xvar を使う。
+%     - 断面は呼び出し元が設計変数に対応させて渡す。設計変数だけを渡す
+%       呼び出し元は objective_lsr_xvar を使う。
 
 if nargin < 5 || isempty(A)
   sprop = calc_secprop(secdim, secmgr.idsec2stype, [], secmgr);

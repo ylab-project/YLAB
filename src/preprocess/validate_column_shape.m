@@ -1,6 +1,6 @@
 function validate_column_shape(section_column, member_column, ...
   section_column_base)
-%validate_column_shape - H形鋼柱の未対応指定を入力境界で止める
+%validate_column_shape - H形鋼柱の未対応指定を読込時に止める
 %
 %   validate_column_shape(section_column, member_column,
 %     section_column_base) は、柱用H形鋼（CWFS／CWFSI）の柱断面に

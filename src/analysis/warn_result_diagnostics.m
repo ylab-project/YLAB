@@ -2,8 +2,8 @@ function warn_result_diagnostics(com, result)
 %warn_result_diagnostics - resultへ保持した解析診断を警告する
 %
 %   warn_result_diagnostics(com, result) は、解析中には発行せず
-%   resultへ保持した診断情報を、出力境界でまとめて警告する。
-%   候補評価のresultは出力境界を通らないため、LSR候補評価中の
+%   resultへ保持した診断情報を、結果の出力時にまとめて警告する。
+%   候補評価のresultは出力されないため、LSR候補評価中の
 %   発行はなく、1回の実行につき一度だけ発行される。
 %
 %   入力引数:

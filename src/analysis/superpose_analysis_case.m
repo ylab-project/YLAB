@@ -6,7 +6,7 @@ function [rs, Mc, rvec, cgsrn] = superpose_analysis_case(...
 %   rvec0, lcdir, stress_factor) は、長期ケースと地震時ケースを重ね
 %   合わせ、短期の組合せ応力を求める。地震時応力には方向別に
 %   stress_factor を乗じて割り増す。フェース補正は行わず、rs は
-%   節点端ベースの応力として返す（フェース補正は df 側の責務）。
+%   節点端ベースの応力として返す。フェース補正は calc_design_force で行う。
 %
 %   入力引数:
 %     rs0 - ケース別の節点端部材応力 [nm×12×nlc]
@@ -62,7 +62,7 @@ for ilc = 1:nlc
   end
   rs0_ = rs0(:,:,ilc);
 
-  % フェース補正は行わない（df 側の責務）。rs は節点端ベース。
+  % フェース補正は calc_design_force で行う。rs は節点端ベース。
   % C補正係数算定もこの節点端Mを用いる（SS7整合）。
 
   % 設計応力割増

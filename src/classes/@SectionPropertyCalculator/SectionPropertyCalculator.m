@@ -2,7 +2,7 @@ classdef SectionPropertyCalculator < handle
   %SectionPropertyCalculator 断面性能計算クラス
   %   SectionPropertyCalculatorは、断面および部材のコスト係数、
   %   応力係数、材料特性の計算を担当します。SectionManagerから
-  %   性能計算関連の責務を分離した専門クラスです。
+  %   性能計算関連の処理を分離した専門クラスです。
   %
   %   SectionPropertyCalculator プロパティ:
   %     nlist - 断面リスト数
