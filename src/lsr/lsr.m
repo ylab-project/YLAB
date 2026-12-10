@@ -56,7 +56,17 @@ consider_joint_bearing_strength = copts.consider_joint_bearing_strength;
 secmgr.idphase = options.idphase;
 com = prepare_lsr_worker_com(com, options.do_parallel);
 
-% 初期点も候補と同じく選定した断面と書き戻した設計変数で評価する。
+% 探索を再開するときは、指定した反復の設計変数から断面を選ぶ。
+resume_index = [];
+if ~isempty(history)
+  validate_resume_history();
+  resume_index = history_index_by_iter(options.iter_resume);
+  history = ensure_lsr_history_info(history);
+  history = trim_history(history, resume_index);
+  xvar = history.xvar(resume_index, :);
+end
+
+% 選定した断面と書き戻した設計変数で、探索を始める点を評価する。
 [xvar, secdim, fval, cvec] = evaluate_point(xvar);
 if do_lsfr
   % フェーズ内で最終断面ごとに目的関数値と制約値を保持する。
@@ -78,8 +88,15 @@ mx = size(xvar,2);
 clabel = com.conlabel;
 
 % --- ペナルティ係数設定 ---
-muvec = mu*ones(nvio, 1);
-resume_index = [];
+if isempty(history)
+  muvec = mu*ones(nvio, 1);
+  nexec = 1;
+  time = toc;
+else
+  muvec = history.muvec(resume_index, :)';
+  nexec = history.nexec(resume_index);
+  time = history.time(resume_index);
+end
 last_history_index = 0;
 % isupdatedmu = false;
 is_output_best_point = true;
@@ -98,7 +115,6 @@ xold = xvar;
 secdim0 = secdim;
 fvalold = fval;
 cvecold = cvec;
-nexec = 1;
 iter = 1;
 nlist0 = 1;
 nlist = 1;
@@ -110,7 +126,6 @@ lsfr_history_info = struct('algorithm', nan, 'error_percent', nan, ...
 %---
 options.numc = nc;
 options.numvio = nvio;
-time = toc;
 
 % --- 履歴変数準備 ---
 if isempty(history)
@@ -119,26 +134,17 @@ if isempty(history)
   save_initial_state();
   print_status(start_iter);
 else
-  validate_resume_history();
-  history = ensure_lsr_history_info(history);
-  resume_index = history_index_by_iter(options.iter_resume);
-  history = trim_history(history, resume_index);
   start_iter = options.iter_resume;
   last_history_index = resume_index;
-  restore_current_state(resume_index);
-  restore_previous_state(start_iter);
-  % 書き戻し前に評価された履歴では、変数が同じでも制約値は古い。
-  % 再開点と比較用の直前点を、それぞれ記録時の係数で履歴にも反映する。
-  [xvar, secdim, fval, cvec] = evaluate_point(xvar);
-  refresh_pffun();
-  [pfval, vio] = pffun(fval, cvec);
+  % 反復ごとに保存した係数を使い、履歴を再評価した値に更新する。
   history.xvar(resume_index, :) = xvar;
   history.fval(resume_index) = fval;
   history.cvec(resume_index, :) = cvec;
   history.pf(resume_index) = pfval;
   history.vio(resume_index, :) = vio;
-  [xold, secdim0, fvalold, cvecold] = evaluate_point(xold);
   if start_iter == 1
+    [xold, secdim0, fvalold, cvecold] = ...
+      evaluate_point(history.initial.xvar);
     history.initial.xvar = xold;
     history.initial.fval = fvalold;
     history.initial.cvec = cvecold;
@@ -146,6 +152,8 @@ else
       cvecold, history.initial.muvec, tau, penalty_method, ppp);
   else
     row = history_index_by_iter(start_iter - 1);
+    [xold, secdim0, fvalold, cvecold] = ...
+      evaluate_point(history.xvar(row, :));
     history.xvar(row, :) = xold;
     history.fval(row) = fvalold;
     history.cvec(row, :) = cvecold;
@@ -789,55 +797,6 @@ return
     history.initial.nexec = nexec;
     history.initial.time = time;
 
-    return
-  end
-%--------------------------------------------------------------------------
-  function restore_current_state(row)
-  %restore_current_state - 指定履歴行から現在の評価点と係数を復元する
-  %
-  %   restore_current_state(row) は、
-  %   指定履歴行から現在の評価点と係数を復元する。
-  %
-  %   入力引数:
-  %     row - 対応する履歴行
-  %     （外側の history を参照）
-  %
-  %   出力引数:
-  %     なし（外側の xvar, fval, cvec, muvec, nexec, time を更新）
-
-    xvar = history.xvar(row,:);
-    fval = history.fval(row,1);
-    cvec = history.cvec(row,:);
-    muvec = history.muvec(row,:)';
-    nexec = history.nexec(row,1);
-    time = history.time(row,1);
-
-    return
-  end
-%--------------------------------------------------------------------------
-  function restore_previous_state(current_iter)
-  %restore_previous_state - 指定反復の直前の評価点を復元する
-  %
-  %   restore_previous_state(current_iter) は、
-  %   指定反復の直前の評価点を復元する。
-  %
-  %   入力引数:
-  %     current_iter - 再開する反復番号
-  %     （外側の history を参照）
-  %
-  %   出力引数:
-  %     なし（外側の xold, fvalold, cvecold を更新）
-
-    if current_iter == 1
-      xold = history.initial.xvar;
-      fvalold = history.initial.fval;
-      cvecold = history.initial.cvec;
-      return
-    end
-    old_index = history_index_by_iter(current_iter-1);
-    xold = history.xvar(old_index,:);
-    fvalold = history.fval(old_index,1);
-    cvecold = history.cvec(old_index,:);
     return
   end
 %--------------------------------------------------------------------------
