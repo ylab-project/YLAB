@@ -4,8 +4,8 @@ function [nominal_story, idstory2nominal] = countup_nominal_story(com)
 %   [nominal_story, idstory2nominal] = countup_nominal_story(com) は、
 %   ダミー層を除いた通常層を数え上げ、層番号から通常層番号への
 %   変換表を返す。ダミー層は依存先を通常層に達するまで辿る。
-%   この変換表は com.story.idnominal に保存され、断面の他層参照
-%   とブレース配置はいずれもこの写像を層番号で引く。
+%   この変換表は com.story.idnominal に保存され、断面・部材配置（梁・柱・
+%   ブレース）・床の入力で層番号から通常層番号を引くときに使われる。
 %
 %   入力引数:
 %     com - 共通オブジェクト（story.isdummy,

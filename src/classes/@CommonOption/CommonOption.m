@@ -68,7 +68,7 @@ classdef CommonOption
     jbs_alpha_type (1,1) double = PRM.JBS_AIJ
 
     % 設計ルート（PRM.ROUTE_1/ROUTE_2_1/ROUTE_2_2/ROUTE_3）
-    % 梁の設計用せん断力の割増率n を求めるときに使用（計算時参照）
+    % PRM.route_to_n_beam で梁の設計用せん断力の割増率nに換算する
     design_route (1,1) double = PRM.ROUTE_3
 
     % --- 計算機能 ---

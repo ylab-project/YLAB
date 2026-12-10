@@ -30,7 +30,7 @@ switch lcdir(ilc)
     return
 end
 
-% 分析層で計算済みの値(各階・フレーム・荷重ケースの集計値)
+% 分析層で計算済みの集計値（各階・フレーム・荷重ケース）
 fsr = result.frame_shear_ratio;
 nframe = fsr.nframe(ilc);
 frame_names = fsr.frame_name;
@@ -81,12 +81,12 @@ for i = 1:nstory
       body{irow, 1} = '';
     end
     body{irow, 2} = frame_names{ifr};
-    body{irow, 3} = fmt_force_share_force_( ...
-      sign_dir * fsr.Qc(ist, ifr, ilc));
-    body{irow, 4} = fmt_force_share_force_( ...
-      sign_dir * fsr.Qw(ist, ifr, ilc));
-    body{irow, 5} = fmt_force_share_force_( ...
-      sign_dir * fsr.Qcw(ist, ifr, ilc));
+    body{irow, 3} = fmt_force_share_force_(sign_dir * ...
+      fsr.Qc(ist, ifr, ilc));
+    body{irow, 4} = fmt_force_share_force_(sign_dir * ...
+      fsr.Qw(ist, ifr, ilc));
+    body{irow, 5} = fmt_force_share_force_(sign_dir * ...
+      fsr.Qcw(ist, ifr, ilc));
     body{irow, 6} = '0.0';   % QR
     body{irow, 7} = '0.0';   % QG
     body{irow, 8} = '0.0';   % QS
@@ -109,12 +109,12 @@ for i = 1:nstory
   irow = irow + 1;
   body{irow, 1} = '';
   body{irow, 2} = '合計';
-  body{irow, 3} = fmt_force_share_force_( ...
-    sign_dir * fsr.Qc_total(ist, ilc));
-  body{irow, 4} = fmt_force_share_force_( ...
-    sign_dir * fsr.Qw_total(ist, ilc));
-  body{irow, 5} = fmt_force_share_force_( ...
-    sign_dir * fsr.Qcw_total(ist, ilc));
+  body{irow, 3} = fmt_force_share_force_(sign_dir * ...
+    fsr.Qc_total(ist, ilc));
+  body{irow, 4} = fmt_force_share_force_(sign_dir * ...
+    fsr.Qw_total(ist, ilc));
+  body{irow, 5} = fmt_force_share_force_(sign_dir * ...
+    fsr.Qcw_total(ist, ilc));
   body{irow, 6} = '0.0';
   body{irow, 7} = '0.0';
   body{irow, 8} = '0.0';
