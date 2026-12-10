@@ -427,7 +427,7 @@ function shaping = get_element_load_continuation_shaping(label)
 %
 %   shaping = get_element_load_continuation_shaping(label) は、継続指定の
 %   整形対象ブロックに [全列数, 省略可能列の先頭列] を返す。列位置は
-%   element_force_layout を正本とし、省略可能列を持つブロックだけを
+%   element_force_layout の定義に従い、省略可能列を持つブロックだけを
 %   対象にする。先頭列は右端Mz・柱頭Mzの次列で、継続 'T' はこれ以降
 %   の列にだけ現れる。
 %

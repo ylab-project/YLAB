@@ -69,7 +69,7 @@ for idsList = 1:nlist_
   Zpylist = sproplist.Zpy;
   Flist = secmgr.getIdSecList2F(idsList);
   
-  % 制限適用中は全フェーズの有効性フラグ正本を参照
+  % 制限適用中は全フェーズの有効性フラグを参照
   isvalid = flags{idsList};
   
   % OKか判定

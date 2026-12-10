@@ -30,7 +30,7 @@ switch lcdir(ilc)
     return
 end
 
-% 分析層の正本(各階・フレーム・荷重ケースの集計値)
+% 分析層で計算済みの値(各階・フレーム・荷重ケースの集計値)
 fsr = result.frame_shear_ratio;
 nframe = fsr.nframe(ilc);
 frame_names = fsr.frame_name;

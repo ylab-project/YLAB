@@ -1,6 +1,6 @@
 function initializeDerivedMappings(obj)
 %initializeDerivedMappings 代表断面の派生マッピングを事前生成
-%   コンストラクタで保存した正本配列から、候補検索で繰り返し
+%   コンストラクタで保存した基本データから、候補検索で繰り返し
 %   参照する代表断面の派生マッピングを生成します。
 
 obj.idsrep2var_ = obj.idsec2var_(obj.idsrep2sec_, :);

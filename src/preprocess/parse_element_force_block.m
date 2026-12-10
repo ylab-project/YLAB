@@ -56,7 +56,8 @@ while ir <= height(element_force)
   ir = group(end) + 1;
 end
 
-% 解決済みの表には作用先と荷重の正本だけを残す。
+% 配置指定と継続フラグの列を除き、入力位置と荷重値を残す。
+% 作用先の全体部材番号を先頭列に加え、作用先が決まらない行は除く。
 element_force = removevars(element_force, {'selector', 'is_continued'});
 element_force = addvars(element_force, idme, 'Before', 1);
 element_force = element_force(idme > 0, :);

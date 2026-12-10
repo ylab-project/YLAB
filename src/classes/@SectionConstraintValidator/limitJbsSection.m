@@ -105,7 +105,7 @@ for idsList = 1:nlist_
   Flist = secmgr.getIdSecList2F(idsList);
   gradelist = secmgr.getIdSecList2Grade(idsList);
 
-  % リストの有効性フラグ正本
+  % リストの全フェーズの有効性フラグ
   isvalid = flags{idsList};
 
   % 同じリストの候補は、対象端に接続する柱形状ごとに一度だけ検定する

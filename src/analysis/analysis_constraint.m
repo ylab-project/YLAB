@@ -129,7 +129,7 @@ Qnb = calc_Q_nominal_brace(com, rs_analysis0, cxl, cyl);
 brace_in_story = calc_brace_story_membership(com);
 
 % 水平力分担表相当の階別・フレーム別集計（柱座屈長さ補正βと水平力
-% 分担表出力が共通参照する正本）。出力でも使うため制約評価の外で生成
+% 分担表出力が共通参照する）。出力でも使うため制約評価の外で生成
 [frame_shear_ratio, Qm] = calc_frame_shear_ratio(com, ...
   rs_analysis0, cxl, cyl, Qnb, brace_in_story);
 

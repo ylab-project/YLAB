@@ -44,7 +44,7 @@ for idsList = 1:obj.nlist
   % リストの抽出
   sdimlist = secmgr.getDimension(idsList, idphase);
 
-  % 制限適用中は全フェーズの有効性フラグ正本を参照
+  % 制限適用中は全フェーズの有効性フラグを参照
   isvalid = flags{idsList};
 
   % 断面種別ごと
