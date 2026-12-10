@@ -67,6 +67,8 @@ addParameter(p, 'phase', options.idphase_resume);
 addParameter(p, 'iter', options.iter_resume);
 addParameter(p, 'maxiter', options.maxiter_in_LS);
 addParameter(p, 'maxphase', options.maxphase);
+addParameter(p, 'do_limit_girder_height_restore_step', ...
+  options.do_limit_girder_height_restore_step);
 addParameter(p, 'fusion_keep_ratio', options.fusion_keep_ratio);
 addParameter(p, 'do_fusion_second_hd', options.do_fusion_second_hd);
 addParameter(p, 'do_fusion_inherit_parent', ...
@@ -137,6 +139,8 @@ else
   options.fusion_keep_ratio = p.Results.fusion_keep_ratio;
 end
 
+options.do_limit_girder_height_restore_step = ...
+  p.Results.do_limit_girder_height_restore_step;
 options.do_fusion_second_hd = p.Results.do_fusion_second_hd;
 options.do_fusion_inherit_parent = p.Results.do_fusion_inherit_parent;
 options.do_fusion_section_cache = p.Results.do_fusion_section_cache;

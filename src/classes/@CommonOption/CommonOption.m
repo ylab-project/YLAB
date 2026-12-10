@@ -34,6 +34,7 @@ classdef CommonOption
       'CONVERT'})} = 'OPT'
     developer_mode logical = false;
     do_limit_initial_girder_height(1,1) logical = false
+    do_limit_girder_height_restore_step(1,1) logical = false
     do_restration(1,1) logical = true
     do_restration_asr(1,1) logical = true
     % cgsr/jbs 集約復元（フェーズ1a: 単純 max/min 集約）

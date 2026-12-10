@@ -190,6 +190,8 @@ for i=1:size(data,1)
     continue
   end
   switch data{i,1}
+    case 'do_limit_girder_height_restore_step'
+      options.do_limit_girder_height_restore_step = (data{i,2}=='Y');
     case 'do_fusion_second_hd'
       options.do_fusion_second_hd = (data{i,2}=='Y');
     case 'do_fusion_inherit_parent'

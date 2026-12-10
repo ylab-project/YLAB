@@ -30,6 +30,8 @@ for i=1:size(mat,1)
       options.consider_girder_scallop = (mat{i,2}=='T');
     case 'consider_foundation_uplift'
       options.consider_foundation_uplift = (mat{i,2}=='T');
+    case 'do_limit_girder_height_restore_step'
+      options.do_limit_girder_height_restore_step = (mat{i,2}=='T');
     case 'do_fusion_second_hd'
       options.do_fusion_second_hd = (mat{i,2}=='T');
     case 'do_fusion_inherit_parent'

@@ -234,7 +234,7 @@ for iter = start_iter+1:max_iter+1
       % 梁せい差
       if consider_girder_height_gap
         xlist_ggap = restore_girder_height_gap_ip(xlist, idvlist, ...
-          secmgr, isvar, options);
+          secmgr, isvar, options, sdlist);
       else
         xlist_ggap = [];
       end
