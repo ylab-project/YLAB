@@ -110,10 +110,10 @@ for idtrial = iter_set
   for idphase = start_idphase:max_idphase
     options.idtrial = idtrial;
     options.idphase = idphase;
-    if (idphase~=options.idphase_resume)
-      if (idphase>1)
-        x0 = xopt;
-      end
+    % 再開で読み込んだ履歴は再開した試行の開始フェーズだけで使い、
+    % 以降のフェーズは前のフェーズの採用値から新しく探索する。
+    if idphase ~= start_idphase
+      x0 = xopt;
       history = [];
     end
     x0(~isvar) = com.design.variable.value(~isvar);
