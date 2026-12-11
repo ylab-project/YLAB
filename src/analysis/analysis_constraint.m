@@ -322,9 +322,9 @@ end
 % 選ばれた断面の公称せいを断面リストから読み、実寸と同じ断面の組で
 % 差を取る。
 if coptions.consider_girder_height_gap_var
-  ids = unique(idsecHgap);
+  idsec = unique(idsecHgap);
   Hnominal = zeros(size(secdim, 1), 1);
-  Hnominal(ids) = secmgr.secList.getSelectedHnominal(secdim(ids, :));
+  Hnominal(idsec) = secmgr.secList.getSelectedHnominal(secdim(idsec, :));
   conhgapvar = calc_girder_height_gap_section(Hnominal, idsecHgap, ...
     options);
 else

@@ -366,6 +366,12 @@ classdef PRM
     % 群種別復元の二段階求解で共有する時間上限 (s)
     GROUP_RANK_RESTORE_MAX_TIME = 3
 
+    %% 梁せい差の復元
+    % 呼称の梁せい差の復元で、整数計画の各段が共有する時間上限 (s)
+    GIRDER_HEIGHT_GAP_RESTORE_MAX_TIME = 3
+    % 梁せい差の復元で1回に動かせる梁せいの上限 (mm)
+    GIRDER_HEIGHT_GAP_RESTORE_MAX_STEP = 200
+
     %% ブレース配置タイプ
     BRACE_MEMBER_TYPE_X = 1        % X型配置
     BRACE_MEMBER_TYPE_K_UPPER = 2  % K上形

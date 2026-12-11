@@ -6,7 +6,7 @@ function Hset = getNominalHofVar(obj, idvar)
 %   調べ、すべての代表断面に共通する値を返す。
 %
 %   入力引数:
-%     obj   - 断面の近傍を探索するクラス
+%     obj   - SectionNeighborSearcherインスタンス
 %     idvar - 梁せいの設計変数の番号
 %
 %   出力引数:

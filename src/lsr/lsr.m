@@ -46,8 +46,6 @@ display_mode = options.display;
 do_restration = options.do_restration;
 % do_parallel = options.do_parallel;
 copts = options.coptions;
-consider_girder_height_gap = copts.consider_girder_height_gap_var | ...
-  copts.consider_girder_height_gap_section;
 consider_girder_height_smooth = copts.consider_girder_height_smooth_var;
 consider_column_diameter_gap = copts.consider_column_diameter_gap;
 consider_slenderness_ratio = copts.consider_slenderness_ratio;
@@ -222,10 +220,13 @@ for iter = start_iter+1:max_iter+1
       % xlist = unique(xlist, 'rows', 'stable');
       % nlist0 = size(xlist,1);
 
-      % 梁せい差
-      if consider_girder_height_gap
-        xlist_ggap = restore_girder_height_gap_ip(xlist, idvlist, ...
-          secmgr, isvar, options, sdlist);
+      % LSRの梁せい差の復元は、実寸を考慮するときは実寸の復元だけを使う。
+      if copts.consider_girder_height_gap_section
+        xlist_ggap = restore_girder_height_gap_section(xlist, idvlist, ...
+          secmgr, isvar, options);
+      elseif copts.consider_girder_height_gap_var
+        xlist_ggap = restore_girder_height_gap_var(xlist, sdlist, ...
+          idvlist, secmgr, isvar, options);
       else
         xlist_ggap = [];
       end
