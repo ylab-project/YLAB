@@ -2,9 +2,9 @@ function [pflist, flist, clist, vlist] = compute_pflist(pffun, ...
   xlist, sdlist, com, options, evaluation_ids)
 %compute_pflist - 候補断面を並列評価
 %
-%   [pflist, flist, clist, vlist] = ...
-%     compute_pflist(pffun, xlist, sdlist, com, options, evaluation_ids)
-%   は、候補を逐次・並列で評価する。
+%   [pflist, flist, clist, vlist] = compute_pflist(pffun, ...
+%     xlist, sdlist, com, options, evaluation_ids) は、
+%   候補を逐次・並列で評価する。
 %
 %   入力引数:
 %     pffun          - ペナルティ関数ハンドル
@@ -24,7 +24,7 @@ function [pflist, flist, clist, vlist] = compute_pflist(pffun, ...
 numc = options.numc;                          % 制約関数の数（スカラー）
 numvio = options.numvio;                      % 制約違反の数（スカラー）
 lsize = size(xlist, 1);                       % 評価する断面候補の数
-if nargin < 6 || isempty(evaluation_ids)
+if nargin < 6
   evaluation_ids = (1:lsize)';
 end
 if isfield(com, 'constant')
@@ -59,7 +59,8 @@ switch strategy
   case 'sequential'
     % 逐次実行：並列化なし、小規模タスク向け
     % fprintf('  strategy=sequential: lsize=%d\n', lsize);
-    evaluate_sequential();
+    [flist, clist, pflist, vlist] = evaluate_sequential(xlist, sdlist, ...
+      evaluation_ids, pffun, com, RandStream('Threefry'), options);
 
   case 'parfor'
     % parfor並列実行：中規模タスク向け（細粒度並列化）
@@ -81,42 +82,6 @@ switch strategy
 end
 
 return
-
-  function evaluate_sequential()
-  %evaluate_sequential - 候補を逐次評価して外側の結果配列へ格納する
-  %
-  %   evaluate_sequential() は、
-  %   候補を逐次評価して外側の結果配列へ格納する。
-  %
-  %   入力引数:
-  %     なし（外側の lsize, xlist, sdlist, evaluation_ids, pffun, com,
-  %     options を参照）
-  %
-  %   出力引数:
-  %     なし（外側の flist, clist, pflist, vlist を更新）
-  %
-  %   備考:
-  %     単一の乱数ストリームを使用して順番に各断面を評価。
-  %     タスクごとにSubstreamを設定して再現性を保証する。
-
-  % Threefry乱数生成器を作成（高速かつ並列化に適した生成器）
-  stream = RandStream('Threefry');
-  prev_stream = RandStream.setGlobalStream(stream);
-
-  % 各候補断面を順次評価
-  for id = 1:lsize
-    % タスクIDごとに異なる乱数系列を使用（再現性の保証）
-    stream.Substream = evaluation_ids(id);
-
-    [flist(id), clist(id, :), pflist(id), vlist(id, :)] = ...
-      compute_individual(xlist(id, :), sdlist(:, :, id), pffun, ...
-      com, options);
-  end
-
-  % 元の乱数ストリームに戻す
-  RandStream.setGlobalStream(prev_stream);
-  return
-  end
 
   function evaluate_parfor()
   %evaluate_parfor - 候補をparforで評価して外側の結果配列へ格納する
@@ -153,25 +118,18 @@ return
 
   if ~use_worker_cache
     parfor id = 1:lsize
-      stream = stream_constant.Value;
-      prev_stream = RandStream.setGlobalStream(stream);
-      stream.Substream = evaluation_ids(id);
       [flist(id), clist(id, :), pflist(id), vlist(id, :)] = ...
-        compute_individual(xlist(id, :), sdlist(:, :, id), pffun, ...
-        com, options);
-      RandStream.setGlobalStream(prev_stream);
+        evaluate_sequential(xlist(id, :), sdlist(:, :, id), ...
+        evaluation_ids(id), pffun, com, stream_constant.Value, options);
     end
   else
     worker_com_cache = com.constant;
     parfor id = 1:lsize
-      stream = stream_constant.Value;
-      prev_stream = RandStream.setGlobalStream(stream);
-      stream.Substream = evaluation_ids(id);
       worker_com = worker_com_cache.Value; %#ok<PFBNS>
       [flist(id), clist(id, :), pflist(id), vlist(id, :)] = ...
-        compute_individual(xlist(id, :), sdlist(:, :, id), pffun, ...
-        worker_com, options);
-      RandStream.setGlobalStream(prev_stream);
+        evaluate_sequential(xlist(id, :), sdlist(:, :, id), ...
+        evaluation_ids(id), pffun, worker_com, stream_constant.Value, ...
+        options);
     end
   end
 
@@ -385,13 +343,61 @@ function [fval, cvec, pfval, vio] = compute_individual(xvar, secdim, ...
 %     pfval  - ペナルティ付き目的関数値（スカラー）
 %     vio    - 制約違反量 [1×numvio]
 
-% 選定済みの断面で架構を更新し、制約と目的関数を評価する。
 com = update_frame_data(secdim, com, options);
 cvec = analysis_constraint(xvar, secdim, com, options);
 fval = objective_lsr(secdim, com.secmgr, com.steel_cost, com.section);
 
 % ペナルティ関数の適用
 [pfval, vio] = pffun(fval, cvec);
+
+return
+end
+
+%--------------------------------------------------------------------------
+function [flist, clist, pflist, vlist] = evaluate_sequential(xlist, ...
+  sdlist, evaluation_ids, pffun, com, stream, options)
+%evaluate_sequential - 候補を逐次評価
+%
+%   [flist, clist, pflist, vlist] = evaluate_sequential(xlist, ...
+%     sdlist, evaluation_ids, pffun, com, stream, options) は、
+%   候補ごとに乱数ストリームのSubstreamを切り替えて、候補を順に
+%   評価する。
+%
+%   入力引数:
+%     xlist          - 評価する候補の設計変数 [n×nvar]
+%     sdlist         - xlistと対の写像済み断面寸法 [nsec×7×n]
+%     evaluation_ids - 候補ごとのSubstream番号 [n×1]
+%     pffun          - ペナルティ関数ハンドル
+%     com            - 共通構造体
+%     stream         - 評価に使う乱数ストリーム（Threefry）
+%     options        - オプション構造体
+%
+%   出力引数:
+%     flist  - 目的関数値 [n×1]
+%     clist  - 制約関数値 [n×numc]
+%     pflist - ペナルティ付き目的関数値 [n×1]
+%     vlist  - 制約違反量 [n×numvio]
+%
+%   備考:
+%     逐次実行・parfor・parfevalのブロック評価が共有する。どれも候補ごとに
+%     同じSubstream番号を使うので、同じ乱数系列で評価される。
+
+n = size(xlist, 1);
+flist = zeros(n, 1);
+clist = zeros(n, options.numc);
+pflist = zeros(n, 1);
+vlist = zeros(n, options.numvio);
+
+% 評価のあいだだけ指定の乱数ストリームを使い、終わったら元に戻す。
+prev_stream = RandStream.setGlobalStream(stream);
+for k = 1:n
+  stream.Substream = evaluation_ids(k);
+  [flist(k), clist(k, :), pflist(k), vlist(k, :)] = ...
+    compute_individual(xlist(k, :), sdlist(:, :, k), pffun, com, ...
+    options);
+end
+RandStream.setGlobalStream(prev_stream);
+
 return
 end
 
@@ -462,41 +468,11 @@ function [flist_block, clist_block, pflist_block, vlist_block] = ...
 %     pflist_block - ブロック内のペナルティ付き目的関数値
 %     vlist_block - ブロック内の違反量
 
-% オプションから制約数を取得
-numc = options.numc;      % 制約関数の数
-numvio = options.numvio;  % 制約違反の数
-block_size = size(xlist, 1);  % このブロックのサイズ
+% Constantから共通構造体と乱数ストリームを取り出し、ワーカー内では
+% 並列化せずにブロック内の候補を逐次評価する。
+[flist_block, clist_block, pflist_block, vlist_block] = ...
+  evaluate_sequential(xlist, sdlist, evaluation_ids, pffun, ...
+  worker_com_cache.Value, stream_constant.Value, options);
 
-% 結果配列の事前割当（メモリ効率化）
-flist_block = zeros(block_size, 1);
-clist_block = zeros(block_size, numc);
-pflist_block = zeros(block_size, 1);
-vlist_block = zeros(block_size, numvio);
-
-% 空ブロックの場合は早期リターン
-if block_size == 0
-  return
-end
-
-% Constantから実際の値を取得
-com = worker_com_cache.Value;      % 共通構造体
-stream = stream_constant.Value;    % 乱数ストリーム
-
-% 現在のグローバル乱数ストリームを保存して切り替え
-prev_stream = RandStream.setGlobalStream(stream);
-
-% ブロック内のタスクを順次処理（ワーカー内では並列化しない）
-for k = 1:block_size
-  % タスクごとに異なる乱数系列を使用（再現性の保証）
-  % 全戦略で同じSubstreamを使用することで結果の一貫性を保つ
-  stream.Substream = evaluation_ids(k);
-
-  [flist_block(k), clist_block(k, :), pflist_block(k), ...
-    vlist_block(k, :)] = compute_individual(xlist(k, :), ...
-    sdlist(:, :, k), pffun, com, options);
-end
-
-% 元の乱数ストリームに戻す
-RandStream.setGlobalStream(prev_stream);
 return
 end
