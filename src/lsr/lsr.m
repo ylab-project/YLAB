@@ -7,7 +7,7 @@ function [xopt, fopt, exitflag, history] = lsr(xvar, com, history, options)
 %   LSRは採用候補の操作値、LSFRは選定断面の値から次の近傍を求める。
 %
 %   入力引数:
-%     xvar    - 初期設計変数
+%     xvar    - 初期設計変数（再開時は再開する反復の設計変数）
 %     com     - 断面・部材・解析条件の共通データ
 %     history - 再開する探索履歴（新規探索時は空）
 %     options - 探索条件と実行オプション
@@ -55,14 +55,12 @@ consider_joint_bearing_strength = copts.consider_joint_bearing_strength;
 secmgr.idphase = options.idphase;
 com = prepare_lsr_worker_com(com, options.do_parallel);
 
-% 探索を再開するときは、指定した反復の設計変数から断面を選ぶ。
+% 探索を再開するときは、履歴を指定した反復まで切り詰める。
 resume_index = [];
 if ~isempty(history)
   validate_resume_history();
   resume_index = history_index_by_iter(options.iter_resume);
-  history = ensure_lsr_history_info(history);
   history = trim_history(history, resume_index);
-  xvar = history.xvar(resume_index, :);
 end
 
 % 現フェーズの初期点または履歴から復元した点を評価する。
@@ -83,7 +81,7 @@ nvio = nc;
 mx = size(xvar,2);
 clabel = com.conlabel;
 
-% --- ペナルティ係数設定 ---
+% --- ペナルティ係数・解析件数・経過時間の初期値 ---
 if isempty(history)
   muvec = mu*ones(nvio, 1);
   nexec = 1;
@@ -91,7 +89,6 @@ if isempty(history)
 else
   muvec = history.muvec(resume_index, :)';
   nexec = history.nexec(resume_index);
-  time = history.time(resume_index);
 end
 last_history_index = 0;
 % isupdatedmu = false;
@@ -133,11 +130,7 @@ else
   start_iter = options.iter_resume;
   last_history_index = resume_index;
   % 反復ごとに保存した係数を使い、履歴を再評価した値に更新する。
-  history.xvar(resume_index, :) = xvar;
-  history.fval(resume_index) = fval;
-  history.cvec(resume_index, :) = cvec;
-  history.pf(resume_index) = pfval;
-  history.vio(resume_index, :) = vio;
+  update_history_row(resume_index, xvar, fval, cvec);
   if start_iter == 1
     [xold, secdim0, fvalold, cvecold] = ...
       evaluate_point(history.initial.xvar);
@@ -150,11 +143,7 @@ else
     row = history_index_by_iter(start_iter - 1);
     [xold, secdim0, fvalold, cvecold] = ...
       evaluate_point(history.xvar(row, :));
-    history.xvar(row, :) = xold;
-    history.fval(row) = fvalold;
-    history.cvec(row, :) = cvecold;
-    [history.pf(row), history.vio(row, :)] = calc_penalty(fvalold, ...
-      cvecold, history.muvec(row, :), tau, penalty_method, ppp);
+    update_history_row(row, xold, fvalold, cvecold);
   end
 end
 history = ensure_lsr_history_info(history);
@@ -926,6 +915,32 @@ return
     secdim0 = secdim;
     cvecold = cvec;
     fvalold = fval;
+    return
+  end
+%--------------------------------------------------------------------------
+  function update_history_row(row, xrow, frow, crow)
+  %update_history_row - 再評価した点で履歴の1行を書き直す
+  %
+  %   update_history_row(row, xrow, frow, crow) は、履歴の指定行を
+  %   再評価した設計変数・目的関数値・制約値で書き直し、その行に
+  %   保存したペナルティ係数でペナルティ関数値と違反量を求め直す。
+  %
+  %   入力引数:
+  %     row  - 書き直す履歴の行番号
+  %     xrow - 再評価した設計変数 [1×nvar]
+  %     frow - 再評価した目的関数値
+  %     crow - 再評価した制約値 [1×nc]
+  %     （外側の history, tau, penalty_method, ppp を参照）
+  %
+  %   出力引数:
+  %     なし（外側の history を更新）
+
+    history.xvar(row, :) = xrow;
+    history.fval(row) = frow;
+    history.cvec(row, :) = crow;
+    [history.pf(row), history.vio(row, :)] = calc_penalty(frow, ...
+      crow, history.muvec(row, :), tau, penalty_method, ppp);
+
     return
   end
 %--------------------------------------------------------------------------
