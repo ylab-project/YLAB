@@ -77,6 +77,8 @@ addParameter(p, 'do_fusion_section_cache', ...
   options.do_fusion_section_cache);
 addParameter(p, 'do_fusion_primitive_cache', ...
   options.do_fusion_primitive_cache);
+addParameter(p, 'do_fusion_operation_screen', ...
+  options.do_fusion_operation_screen);
 addParameter(p, 'do_fusion_section_pruning', ...
   options.do_fusion_section_pruning);
 addParameter(p, 'lsfr_diagnostic_file', options.lsfr_diagnostic_file);
@@ -145,6 +147,7 @@ options.do_fusion_second_hd = p.Results.do_fusion_second_hd;
 options.do_fusion_inherit_parent = p.Results.do_fusion_inherit_parent;
 options.do_fusion_section_cache = p.Results.do_fusion_section_cache;
 options.do_fusion_primitive_cache = p.Results.do_fusion_primitive_cache;
+options.do_fusion_operation_screen = p.Results.do_fusion_operation_screen;
 options.do_fusion_section_pruning = p.Results.do_fusion_section_pruning;
 
 % オプションファイルの読み込み

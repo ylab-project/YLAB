@@ -188,6 +188,8 @@ classdef CommonOption
     do_fusion_second_hd (1,1) logical = true
     % 操作後の全断面が親と一致すれば、親の予測値を引き継ぐ。
     do_fusion_inherit_parent (1,1) logical = true
+    % Fusionの各経路で、独立した追加操作を単独の実PFで選別する。
+    do_fusion_operation_screen (1,1) logical = true
     % 全試行断面に一致する最良候補でチェーンの延伸を止める。
     do_fusion_section_pruning (1,1) logical = false
     % 断面単位の写像と計算を一括再利用する。延伸の打切りとは独立。

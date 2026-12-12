@@ -394,6 +394,7 @@ classdef PRM
     %% 最大フェーズ数
     MAX_NUM_PHASE = 100       % 最大フェーズ数
     MAX_FUSION_STALL = 3      % PFの連続非改善による打切り
+    MAX_NUM_FUSION_OPERATION = 64  % 単独の実PFで選ぶ追加操作数の上限
     MAX_NUM_RESTORATION_SEED = 50
     MAX_NUM_RESTORATION_CANDIDATE = 50
     TOL_MAX_VIOLATION = 1e-4
