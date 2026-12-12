@@ -4,7 +4,8 @@ function [xopt, fopt, exitflag, history] = lsr(xvar, com, history, options)
 %   [xopt, fopt, exitflag, history] = lsr(xvar, com, history, options)
 %   は、LSRまたはLSFRの候補を同じペナルティ係数で比較する。
 %   幅厚比・群種別の復元候補は写像済み断面と対で実評価へ渡す。
-%   LSRは採用候補の操作値、LSFRは選定断面の値から次の近傍を求める。
+%   LSRは候補の操作値、LSFRは候補の選定断面から書き戻した設計変数で
+%   制約を評価し、採用した値を次反復の基点にする。
 %
 %   入力引数:
 %     xvar    - 初期設計変数（再開時は再開する反復の設計変数）
@@ -176,9 +177,6 @@ for iter = start_iter+1:max_iter+1
   mtype = member.property.type;
   cgsr = com.cgsr;
   Dgap = com.Dgap;
-  if do_lsfr
-    xvar = write_back_xvar(secdim, com, options);
-  end
   [~, result, restoration] = analysis_constraint(xvar, secdim, com, ...
     options);
   cxl = result.cxl;
@@ -353,34 +351,35 @@ for iter = start_iter+1:max_iter+1
       % xlist  = unique(xlist, 'rows', 'stable');
     end
 
-  nlist = size(xlist,1);
-  % xlist0 = xlist;
-  xlist(:, ~isvar) = repmat(com.design.variable.value(~isvar)', nlist, 1);
-  [is_reused, reuse_index] = ismember(xlist, x_neighborhood, 'rows');
-  candidate_sdlist = zeros(size(result.secdim, 1), size(result.secdim, ...
-    2), nlist);
-  candidate_sdlist(:, :, is_reused) = sd_neighborhood(:, :, ...
-    reuse_index(is_reused));
-  if any(~is_reused)
-    missing_sdlist = secmgr.findNearestSectionList( ...
-      xlist(~is_reused, :), options, initial_guess, com);
-    candidate_sdlist(:, :, ~is_reused) = missing_sdlist;
-  end
-  sdlist = candidate_sdlist;
-  if collect_lsr_timing
-    time_correction = toc(correction_timer);
-  end
+    nlist = size(xlist, 1);
+    % xlist0 = xlist;
+    xlist(:, ~isvar) = repmat(com.design.variable.value(~isvar)', ...
+      nlist, 1);
+    [is_reused, reuse_index] = ismember(xlist, x_neighborhood, 'rows');
+    candidate_sdlist = zeros(size(result.secdim, 1), ...
+      size(result.secdim, 2), nlist);
+    candidate_sdlist(:, :, is_reused) = sd_neighborhood(:, :, ...
+      reuse_index(is_reused));
+    if any(~is_reused)
+      missing_sdlist = secmgr.findNearestSectionList( ...
+        xlist(~is_reused, :), options, initial_guess, com);
+      candidate_sdlist(:, :, ~is_reused) = missing_sdlist;
+    end
+    sdlist = candidate_sdlist;
+    if collect_lsr_timing
+      time_correction = toc(correction_timer);
+    end
 
-  % 設計解の評価
-  if collect_lsr_timing
-    stage_timer = tic;
-  end
-  [pflist, flist, clist, vlist] = compute_pflist(pffun, ...
-    xlist, sdlist, com, options);
-  if collect_lsr_timing
-    time_evaluation = toc(stage_timer);
-  end
-  nexec = nexec + nlist;
+    % 設計解の評価
+    if collect_lsr_timing
+      stage_timer = tic;
+    end
+    [pflist, flist, clist, vlist] = compute_pflist(pffun, ...
+      xlist, sdlist, com, options);
+    if collect_lsr_timing
+      time_evaluation = toc(stage_timer);
+    end
+    nexec = nexec + nlist;
   end
 
   [xvar, pfval, idpfval] = select_minpf(xlist, pflist);

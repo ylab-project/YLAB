@@ -5,7 +5,7 @@ function xvar = write_back_xvar(secdim, com, options)
 %   可変寸法を取り出し、固定成分には入力で指定した値を使う。
 %
 %   入力引数:
-%     secdim - 候補の評価に使う断面寸法と製品行 [nsec×7]
+%     secdim - 選定済みの断面寸法と製品行 [nsec×7]
 %     com - 断面管理と入力設計変数を持つ共通データ
 %     options - 断面写像の条件
 %
