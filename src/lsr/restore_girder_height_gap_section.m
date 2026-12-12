@@ -18,12 +18,12 @@ function xlist = restore_girder_height_gap_section(xlist0, idvlist, ...
 %     xlist - 復元後の変数値候補 [nlist×nx]（対象なしは0行）
 
 xlist = zeros(0,size(xlist0,2));
-idgap2s = secmgr.idHgap2sec;
-if isempty(xlist0) || isempty(idgap2s)
+if isempty(xlist0)
   return
 end
 
 igapreq = ceil(options.reqHgap/50);
+idgap2s = secmgr.idHgap2sec;
 idgap2v = reshape(secmgr.idsec2var(idgap2s(:),PRM.SECDIM_WFS_H), ...
   size(idgap2s));
 
@@ -41,6 +41,9 @@ gap = Dimat*ilist';
 target = any(gap ~= 0 & abs(gap) < igapreq,1);
 ilist = ilist(target,:);
 first = first(target);
+if isempty(first)
+  return
+end
 xlist = xlist0(first,:);
 % 直前に動かした変数を vars 内の位置に直し、操作の向きを符号で表す。
 [~, idvar] = ismember(abs(idvlist(first)),vars);
@@ -102,10 +105,8 @@ d0 = Dmat*x0;
 dimax = max(abs(d0),dmax);
 
 % --- 整数変数 ---
-xpub = max(xub-x0,0);
-xpub(xpub>dmax) = dmax;
-xnub = max(-xlb+x0,0);
-xnub(xnub>dmax) = dmax;
+xpub = min(max(xub-x0,0),dmax);
+xnub = min(max(x0-xlb,0),dmax);
 % 固定変数は動かさない（変化量上限を0にピン止め）
 xpub(~isfree) = 0;
 xnub(~isfree) = 0;
@@ -149,17 +150,6 @@ A = [Dmat -Dmat Om -diag(dimax) dreq*Im -Im Om; ...
 b = [-d0; d0];
 Aeq = [On On Im Im Im Om Om];
 beq = ones(m,1);
-if idvar>0
-  aaa = zeros(1,size(Aeq,2));
-  aaa(abs(idvar)+n) = 1;
-  Aeq = [Aeq; aaa];
-  beq = [beq; 0];
-elseif idvar<0
-  aaa = zeros(1,size(Aeq,2));
-  aaa(abs(idvar)) = 1;
-  Aeq = [Aeq; aaa];
-  beq = [beq; 0];
-end
 
 % --- 目的関数 ---
 en = ones(n,1);
@@ -172,6 +162,10 @@ f = [en; en; om; om; om; M*em; M*em;];
 y0 = [xp; xn; s0; sp; sn; rp; rn];
 lb = [on; on; om; om; om; om; om];
 ub = [xpub; xnub; em; em; em; rpub; rnub];
+% 直前に増やした変数は減少量 xn を、減らした変数は増加量 xp を0にする。
+if idvar~=0
+  ub(abs(idvar)+n*(idvar>0)) = 0;
+end
 ny = length(y0);
 y = intlinprog(f,1:ny,A,b,Aeq,beq,lb,ub,y0,lpopt);
 xp = y(1:n);

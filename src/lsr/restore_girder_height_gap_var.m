@@ -20,10 +20,10 @@ function xlist = restore_girder_height_gap_var(xlist0, sdlist, ...
 %     xlist - 呼称の梁せい差が改善する候補 [nlist×nx]（対象なしは0行）
 
 xlist = zeros(0,size(xlist0,2));
-idgap2sec = secmgr.idHgap2sec;
 if isempty(xlist0)
   return
 end
+idgap2sec = secmgr.idHgap2sec;
 [idsec, ~, pair] = unique(idgap2sec(:));
 idvar = secmgr.idsec2var(idsec,PRM.SECDIM_WFS_H);
 isvar = isvar(:);
