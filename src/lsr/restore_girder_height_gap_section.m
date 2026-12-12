@@ -142,11 +142,11 @@ sp(dreq-rn<=d0) = 1;
 sn(d0<=-dreq+rp) = 1;
 
 % --- 係数行列 ---
-On = zeros(m,n);
-Om = zeros(m,m);
-Im = eye(m);
-A = [Dmat -Dmat Om -diag(dimax) dreq*Im -Im Om; ...
-  -Dmat Dmat Om dreq*Im -diag(dimax) Om -Im];
+On = sparse(m,n);
+Om = sparse(m,m);
+Im = speye(m);
+A = [Dmat -Dmat Om -spdiags(dimax,0,m,m) dreq*Im -Im Om; ...
+  -Dmat Dmat Om dreq*Im -spdiags(dimax,0,m,m) Om -Im];
 b = [-d0; d0];
 Aeq = [On On Im Im Im Om Om];
 beq = ones(m,1);
