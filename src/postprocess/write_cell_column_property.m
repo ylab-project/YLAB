@@ -8,7 +8,7 @@ function [cphead, cpbody] = write_cell_column_property(com, result)
 %
 %   入力引数:
 %     com    - 共通オブジェクト
-%     result - 解析結果構造体 (msprop, Iy/Iz, lm, lf, lr, cbs 等)
+%     result - 解析結果構造体 (msprop, Iy/Iz, lm, lf, lr, joint_stiff 等)
 %
 %   出力引数:
 %     cphead - ヘッダ部セル配列（軸剛域列は入力された端だけ追加）
@@ -21,7 +21,6 @@ nblz = com.nblz;
 nc = com.nmec;
 nfl = com.nfl;
 idmc2m = com.member.column.idme;
-idm2scb = com.member.property.idseccb;
 
 % 共通配列
 column = com.member.column;
@@ -37,7 +36,7 @@ lfcy = result.lf.columny;
 lrcx = result.lr.columnx;
 lrcy = result.lr.columny;
 lrcn = result.lr.columnn;
-cbstiff = result.cbs.stiff;
+joint_stiff = result.joint_stiff;
 nominal_column = com.nominal.column;
 
 % 準備計算
@@ -107,11 +106,8 @@ for i=1:nfl
         lrcx_ = sum(lrcx(idcc,:), 1);
         lrcy_ = sum(lrcy(idcc,:), 1);
         lrcn_ = sum(lrcn(idcc,:), 1);
-        joint_ = column.joint(ic,:);
-        joint_([2 4]) = column.joint(ic2,[2 4]);
-        if any(isnan(joint_))
-          joint_(isnan(joint_)) = cbstiff(idm2scb(idm));
-        end
+        joint_ = joint_stiff(ic,:);
+        joint_([2 4]) = joint_stiff(ic2,[2 4]);
         % 剛性表
         write_cpbody
         % 1 柱 = 2 物理行/論理ブロック。x 行（1 行目）に CONT_MARKER

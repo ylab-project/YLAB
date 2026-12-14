@@ -23,7 +23,6 @@ function [face_deduct_axis, face_deduct_horizontal, axis_factor] = ...
 %     axis_factor            - 水平投影長から梁軸長への換算係数 [nmeg×1]
 
 nmeg = size(face_dimension_x, 1);
-face_deduct_horizontal = zeros(size(face_dimension_x));
 if nargin < 4
   angle = zeros(size(face_dimension_x));
 end
@@ -41,28 +40,20 @@ s = sind(angle);
 cx = abs(cxh .* c + cyh .* s);
 cy = abs(cyh .* c - cxh .* s);
 
-for ig = 1:nmeg
-  for iend = 1:size(face_dimension_x, 2)
-    Dx = face_dimension_x(ig, iend);
-    Dy = face_dimension_y(ig, iend);
-    if ~is_horizontal_axis(ig)
-      % 水平成分のない部材は方向を定めず、大きい方の半幅とする
-      face_deduct_horizontal(ig, iend) = max(Dx, Dy) / 2;
-    elseif cy(ig, iend) < PRM.TOL_DIR
-      % X軸に沿う梁はX面まで
-      face_deduct_horizontal(ig, iend) = Dx / 2;
-    elseif cx(ig, iend) < PRM.TOL_DIR
-      % Y軸に沿う梁はY面まで
-      face_deduct_horizontal(ig, iend) = Dy / 2;
-    else
-      % 斜め梁は柱心を中心とする矩形のX面・Y面のうち先に到達する
-      % 面まで
-      tx = (Dx / 2) / cx(ig, iend);
-      ty = (Dy / 2) / cy(ig, iend);
-      face_deduct_horizontal(ig, iend) = min(tx, ty);
-    end
-  end
-end
+% 斜め梁は柱心を中心とする矩形のX面・Y面のうち先に到達する面までとする。
+% 軸に沿う梁と水平成分のない部材は、後の代入で置き換える。
+face_deduct_horizontal = min((face_dimension_x / 2) ./ cx, ...
+  (face_dimension_y / 2) ./ cy);
+% Y軸に沿う梁はY面まで
+ids = cx < PRM.TOL_DIR;
+face_deduct_horizontal(ids) = face_dimension_y(ids) / 2;
+% X軸に沿う梁はX面まで
+ids = cy < PRM.TOL_DIR;
+face_deduct_horizontal(ids) = face_dimension_x(ids) / 2;
+% 水平成分のない部材は方向を定めず、大きい方の半幅とする
+face_deduct_horizontal(~is_horizontal_axis, :) = max( ...
+  face_dimension_x(~is_horizontal_axis, :), ...
+  face_dimension_y(~is_horizontal_axis, :)) / 2;
 
 % 軸方向控除 = 水平投影控除 × 軸換算係数（列方向は暗黙拡張）
 face_deduct_axis = face_deduct_horizontal .* axis_factor;

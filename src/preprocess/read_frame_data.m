@@ -1906,7 +1906,7 @@ idmeg = find_idgirder_from_idxyz(idx, idy, idz, member_girder, ...
   idir, baseline);
 
 % KBRACE2の左端とKBRACE1の右端は人工分割端として固定を保つ
-joint = -2*ones(nmeg,4);  % 自動計算（SS7入力編9.1）
+joint = PRM.JOINT_AUTO*ones(nmeg,4);  % SS7入力編9.1
 artificial_end_types = [PRM.GIRDER_FOR_KBRACE2, PRM.GIRDER_FOR_KBRACE1];
 for io = 1:length(iorigin)
   ids = idmeg(io,:);
@@ -1964,7 +1964,7 @@ ycoord_name = data(:,3);
   floor_name, xcoord_name, ycoord_name, baseline, story);
 
 % 空欄は前の指定を保ち、後から指定した自動計算は反映する。
-joint = -2*ones(nmec,4);
+joint = PRM.JOINT_AUTO*ones(nmec,4);
 for i = 1:n
   ids = find_idcolumn_from_idxyz(idx_search(i,:), idy_search(i,:), ...
     idz_search(i,:), member_column);
@@ -1981,8 +1981,8 @@ end
 
 % 柱脚の自動計算では断面選定後に製品の回転剛性を使う。
 idseccb = com.member.property.idseccb(member_column.idme);
-for idir = [1 3]
-  joint(idseccb>0 & joint(:,idir)==-2,idir) = NaN;
+for j = [1 3]
+  joint(idseccb>0 & joint(:,j)==PRM.JOINT_AUTO,j) = NaN;
 end
 joint = normalize_member_joint_value(joint);
 
@@ -2009,28 +2009,27 @@ function [data, joint_value] = read_member_joint_block(dbc, block_name, ...
 
 % データ行のないブロックも含め、柱と梁を別々に判定する。
 label = [block_name '(指定)'];
-if any(strcmp(dbc.blocklabels,block_name))
+is_legacy = any(strcmp(dbc.blocklabels,block_name));
+if is_legacy
   if any(strcmp(dbc.blocklabels,label))
-    error('YLAB:Input:DuplicateMemberJointBlock', ...
-      '「%s」と「%s」は同時に指定できません。', block_name, label);
+    throw_err('Input', 'DuplicateMemberJointBlock', block_name, label);
   end
   label = block_name;
 end
 
 data = dbc.get_data_block(label);
 joint_value = cell2mat(data(:,data_columns));
-if strcmp(label,block_name)
-  joint_value(~isnan(joint_value) & joint_value~=0) = -2;
+if is_legacy
+  joint_value(~isnan(joint_value) & joint_value~=0) = PRM.JOINT_AUTO;
   return
 end
 
 % 同じ端部を複数回指定した場合も、入力行ごとに検証する。
-[irow, icol] = find(joint_value<0 & joint_value~=-1 & joint_value~=-2,1);
+[irow, icol] = find(joint_value<0 & joint_value~=PRM.JOINT_FIX ...
+  & joint_value~=PRM.JOINT_AUTO, 1);
 if ~isempty(irow)
-  csv_row = dbc.origrows(dbc.get_data_block_rows(label));
-  error('YLAB:Input:InvalidMemberJointValue', ...
-    '%s（CSV %d行目、%d列目）に指定できない値です（%g）。', ...
-    label, csv_row(irow), data_columns(icol), joint_value(irow,icol));
+  dbc.throw_dat_err(label, irow, 'Input', 'InvalidMemberJointValue', ...
+    label, data_columns(icol), joint_value(irow,icol));
 end
 
 return
@@ -2041,7 +2040,7 @@ function joint_value = normalize_member_joint_value(input_value)
 %normalize_member_joint_value - 結合状態を端部の回転剛性に変換する
 %
 %   joint_value = normalize_member_joint_value(input_value) は、
-%   剛接とピンを区別し、正のばね定数をN・mm/radに換算する。
+%   剛接とピンを区別し、正のばね定数をN.mm/radに換算する。
 %   自動計算は剛接とし、柱脚断面から決める方向はNaNを保つ。
 %
 %   入力引数:
@@ -2051,7 +2050,8 @@ function joint_value = normalize_member_joint_value(input_value)
 %     joint_value - 回転剛性（剛接Inf、ピン0、柱脚断面による時NaN）
 
 joint_value = input_value;
-joint_value(input_value==-2 | input_value==-1) = PRM.FIX;
+joint_value(input_value==PRM.JOINT_AUTO ...
+  | input_value==PRM.JOINT_FIX) = PRM.FIX;
 joint_value(input_value==0) = PRM.PIN;
 ids = input_value>0;
 joint_value(ids) = input_value(ids)*1e6;

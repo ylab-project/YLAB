@@ -23,9 +23,11 @@ function outer_size = calc_column_outer_size(secdim, stype, rc_size_column)
 stype = stype(:);
 outer_size = zeros(numel(stype), 2);
 
+is_h = stype == PRM.CWFS;
+outer_size(is_h, :) = secdim(is_h, [1 2]);
 % 断面性能で指定した柱は、回転前のせいと幅をH形鋼柱と同じ順に読む。
-ids = stype == PRM.CWFS | (stype == PRM.SECPROP_DIRECT & secdim(:,2) > 0);
-outer_size(ids, :) = secdim(ids, 1:2);
+is_direct = stype == PRM.SECPROP_DIRECT;
+outer_size(is_direct, :) = secdim(is_direct, [1 2]);
 is_i = stype == PRM.CWFSI;
 outer_size(is_i, :) = secdim(is_i, [2 1]);
 is_tube = stype == PRM.HSS | stype == PRM.HSR;

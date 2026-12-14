@@ -5,7 +5,7 @@ function label = joint_label(value)
 %   表示する。ばね定数はkN・m/radで小数第1位まで表示する。
 %
 %   入力引数:
-%     value - 端部の回転剛性 (N・mm/rad)
+%     value - 端部の回転剛性 (N.mm/rad)
 %
 %   出力引数:
 %     label - 表示文字列

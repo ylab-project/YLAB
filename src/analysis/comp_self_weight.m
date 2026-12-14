@@ -13,8 +13,9 @@ function [sw, position_q] = comp_self_weight(A, Asy, Iy, Em, Gm, ...
 %   柱・梁・ブレースの自重および仕上重量から等価節点荷重とCMQを
 %   計算する。梁は柱面間の分布荷重に対し、両端固定の固定端モーメント
 %   と単純梁反力に固定端モーメント差の補正を加えた端部せん断力を
-%   求め、結合条件がピンの端は固定端モーメントを0として他端へ
-%   伝達する。options.consider_rigid_zone_cmq がtrueのときは可撓部分で
+%   求め、端部の回転剛性に応じて固定端モーメントを解放し、他端へ
+%   伝達する。ピンの端は固定端モーメントを0とする。
+%   options.consider_rigid_zone_cmq がtrueのときは可撓部分で
 %   求めた固定端応力を剛域を通して節点へ伝える（SS7 計算編 4.2.10 (3)）。
 %
 %   入力引数:
@@ -35,7 +36,7 @@ function [sw, position_q] = comp_self_weight(A, Asy, Iy, Em, Gm, ...
 %                       デッキ高さのNaNは通常床、数値0もデッキ床
 %     cxl,cyl         - 部材座標系の方向余弦
 %     nnode           - 全節点数
-%     mejoint         - 結合条件配列
+%     mejoint         - 両端の回転剛性 [nme×4] (N.mm/rad)
 %     weight_deduct   - 梁の符号付き自重控除長 [nmeg x 2]
 %                       （列1: i端, 列2: j端。正値は分布荷重から
 %                       控除し、負値は端部集中重量として加算）
@@ -159,11 +160,13 @@ if options.consider_finishing_material
   peri_sc(is_col_hss) = 4*(sc(:,1) - 2*sc(:,3)) + 2*pi*sc(:,3);
   is_col_hsr = is_s_column & stype==PRM.HSR;
   peri_sc(is_col_hsr) = pi*msdim(is_col_hsr,1);
+  is_col_h = is_s_column & (stype==PRM.CWFS | stype==PRM.CWFSI);
+  peri_sc(is_col_h) = 2*(msdim(is_col_h,1) + msdim(is_col_h,2));
   % 断面性能柱は鉄骨形状を持たないため、H形鋼柱と同じく
   % せいと幅から外接矩形の周長を求める。両方が0なら仕上も0。
-  ids = is_s_column & (stype==PRM.CWFS | stype==PRM.CWFSI ...
-    | stype==PRM.SECPROP_DIRECT);
-  peri_sc(ids) = 2*(msdim(ids,1) + msdim(ids,2));
+  is_col_direct = is_s_column & stype==PRM.SECPROP_DIRECT;
+  peri_sc(is_col_direct) = 2*(msdim(is_col_direct,1) ...
+    + msdim(is_col_direct,2));
   wf(is_s_column) = peri_sc(is_s_column) ...
     *options.finishing_material_s_column;
   % RC柱(四面仕上): 3列目が荷重剛性用寸法
@@ -269,7 +272,7 @@ for im = 1:nme
     ra = (xb - xa)*(Lf - (xa + xb)/2)/Lf;
     rb = (xb - xa)*(xa + xb)/2/Lf;
 
-    % 接合条件に応じた可撓端の固定端モーメント
+    % 端部の回転剛性に応じた可撓端の固定端モーメント
     % mejoint: 1:i端(強軸), 2:j端(強軸), 3:i端(弱軸), 4:j端(弱軸)
     joint = mejoint(im,:);
     w3 = wv(3);              % 要素座標系での鉛直荷重成分
@@ -283,8 +286,9 @@ for im = 1:nme
     % r は他端への伝達率、u は各端の解放率（剛接0、ピン1）。
     r = (1-ry)/(2+ry);
     kb = (4*Em(im)*Iy(im)/Ly)*(1+ry/2)/(1+2*ry);
-    u = kb./(kb+joint(1:2));
-    u(joint(1:2) == PRM.PIN) = 1;
+    u = ones(1,2);
+    ids = joint(1:2) > 0;
+    u(ids) = kb./(kb+joint(ids));
     den = 1-u(1)*u(2)*r^2;
     ca_fix = (1-u(1))*(ca+u(2)*r*cb)/den;
     cb_fix = (1-u(2))*(cb+u(1)*r*ca)/den;

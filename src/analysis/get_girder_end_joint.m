@@ -8,7 +8,7 @@ function joint = get_girder_end_joint(girder)
 %     girder - 梁の部材情報
 %
 %   出力引数:
-%     joint - 元の梁の左右端の回転剛性 [nmg×2] (N・mm/rad)
+%     joint - 元の梁の左右端の回転剛性 [nmg×2] (N.mm/rad)
 
 joint = girder.joint(:,1:2);
 ig1 = find(girder.type == PRM.GIRDER_FOR_KBRACE1);

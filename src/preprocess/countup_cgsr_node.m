@@ -39,6 +39,15 @@ if any(is_direct)
   is_missing(is_direct) = com.section.property.idmaterial(idsec) == 0;
 end
 
+% S材とRC材が混在する節点。構造種別の混在はピン接合も含めて判定する。
+is_rc = section_type == PRM.RCRS;
+has_rc_member = false(nnode,1);
+has_rc_member([com.member.property.idnode1(is_rc); ...
+  com.member.property.idnode2(is_rc)]) = true;
+has_s_member = false(nnode,1);
+has_s_member([com.member.property.idnode1(~is_rc); ...
+  com.member.property.idnode2(~is_rc)]) = true;
+
 % 屋根面相当節点の方向別除外
 is_roof = false(nnode, 2);
 if has_table_field(com.node, 'is_roof')
@@ -76,15 +85,8 @@ for icg = 1:ncgsr
   idmofc = immm(isconnected&mtype==PRM.COLUMN);
 
   % S材とRC材が混在する節点は除外
-  % 構造種別の混在はピン接合も含めて判定する。
-  idmall = immm(com.member.property.idnode1 == in | ...
-    com.member.property.idnode2 == in);
-  if ~isempty(idmall)
-    has_s_member = any(section_type(idmall) ~= PRM.RCRS);
-    has_rc_member = any(section_type(idmall) == PRM.RCRS);
-    if has_s_member && has_rc_member
-      continue
-    end
+  if has_s_member(in) && has_rc_member(in)
+    continue
   end
 
   % 柱または有効な梁が取り付かない節点は除外

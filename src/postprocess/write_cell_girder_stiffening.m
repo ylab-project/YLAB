@@ -23,7 +23,6 @@ girder = com.member.girder;
 nominal_girder = com.nominal.girder;
 secg = com.section.girder;
 slratio = result.slratio;
-gstype = girder.section_type;
 conslr = result.conslr;
 
 % --- ヘッダー ---
@@ -56,10 +55,7 @@ for iseg = 1:numel(segments)
   ing = seg.ing;
   coord1 = seg.coord1;
   coord2 = seg.coord2;
-  if gstype(ig) ~= PRM.WFS
-    continue
-  end
-  iwfs = get_stiffening_member(girder, seg.ids);
+  iwfs = get_stiffening_iwfs(girder, seg.ids);
   if isempty(iwfs)
     continue
   end
@@ -73,6 +69,13 @@ return
   %print_row - 1梁分の横補剛検討値を現在行に書き出す
   %
   %   print_row は、名目梁の位置と検定対象部材の結果をbodyに書く。
+  %
+  %   入力引数:
+  %     なし（外側スコープの irow, ig, ing, iwfs, seg, coord1, coord2,
+  %     girder, secg, slratio, conslr, nominal_girder を参照）
+  %
+  %   出力引数:
+  %     なし（外側の body を更新）
 
     body{irow,1} = girder.story_name{ig};
     body{irow,2} = girder.frame_name{ig};
@@ -95,22 +98,25 @@ return
     if n_ > 0
       body{irow,7} = sprintf('%.0f', n_);
     end
+    istarget1_ = girder.slr_is_target(seg.ids(1), 1);
+    istarget2_ = girder.slr_is_target(seg.ids(end), 2);
     % ピン端は空欄とし、Myを超える範囲に入る第2区間まで示す。
-    if girder.slr_is_target(seg.ids(1), 1) && ~is_lb1_full
+    if istarget1_ && ~is_lb1_full
       body{irow,8} = fmt_ceil_abs(lb1_, 0);
       if n_ >= 2 && lb_report_(1) < lbmy_(1)
         body{irow,9} = fmt_ceil_abs(lb_report_(2), 0);
       end
     end
-    if girder.slr_is_target(seg.ids(end), 2) && ~is_lb2_full
+    if istarget2_ && ~is_lb2_full
       body{irow,11} = fmt_ceil_abs(lb2_, 0);
       if n_ >= 2 && lb_report_(4) < lbmy_(2)
         body{irow,10} = fmt_ceil_abs(lb_report_(3), 0);
       end
     end
     body{irow,12} = fmt_ceil_abs(lbmax_, 0);
-    % 均等間隔の検定を行わない梁では3欄とも空白とする。
-    if lbreq1_ > 0
+    % 均等間隔の検定は名目梁の両外端が検定対象の梁だけで行い、
+    % 行わない梁では3欄とも空白とする。
+    if istarget1_ && istarget2_
       body{irow,13} = fmt_ceil_abs(slratio.lambda(iwfs), 0);
       if nreq_ > 0
         body{irow,14} = fmt_ceil_abs(lbreq1_, 0);
@@ -143,6 +149,9 @@ return
   %make_report_segments - 名目梁単位の帳票表示単位を作成する
   %
   %   segments = make_report_segments() は、分割前の両端をまとめる。
+  %
+  %   入力引数:
+  %     なし（外側スコープの ng と nominal_girder を参照）
   %
   %   出力引数:
   %     segments - 各行の部材番号、表示位置、並べ替え順

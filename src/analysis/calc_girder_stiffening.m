@@ -31,10 +31,9 @@ ppp = zeros(ng,1); ppp(Fg==235) = 170; ppp(Fg==325) = 130;
 nreq = max(ceil((lam_y-ppp)/20),0);
 lbreq1 = (ppp+20*nreq).*iy./(nreq+1);
 % 両端が検定対象の梁だけ均等間隔の検定を行う。
-istarget = all(slr.istarget,2);
-lbreq1(~istarget) = 0;
+istarget_equal = all(slr.istarget,2);
 rrr1 = zeros(ng,1);
-rrr1(istarget) = lbreq1(istarget)./slr.lbmax(istarget);
+rrr1(istarget_equal) = lbreq1(istarget_equal)./slr.lbmax(istarget_equal);
 
 % --- 端部配置 ---
 cc1 = zeros(ng,1); cc1(Fg==235) = 250; cc1(Fg==325) = 200;
@@ -44,12 +43,12 @@ Afg = sdimg(:,2).*sdimg(:,4);
 lbreq2 = min([cc1.*Afg./Hg cc2.*iy],[],2);
 % 補剛間隔は実長を保ち、端部の検定では対象端の最大値を使う。
 lblr = max(slr.lb.*slr.istarget,[],2);
-istarget = any(slr.istarget,2);
-lbreq2(~istarget) = 0;
+% 端部に設ける方法は、いずれかの端が検定対象の梁で検定する。
+istarget_end = any(slr.istarget,2);
 rrr2 = zeros(ng,1);
-rrr2(istarget) = lbreq2(istarget)./lblr(istarget);
+rrr2(istarget_end) = lbreq2(istarget_end)./lblr(istarget_end);
 conslr = 1-max(rrr1,rrr2);
-conslr(~istarget) = -1;
+conslr(~istarget_end) = -1;
 
 % 出力用
 if nargout==2
@@ -57,10 +56,8 @@ if nargout==2
   % 反対端からMyまでの距離は両端がMpの場合の2倍になる。
   alfa = zeros(ng,1); alfa(Fg==235) = 1.2; alfa(Fg==325) = 1.1;
   lbmy = lmg.*(1-Zyg./(alfa.*Zpyg));
-  lbmy(all(slr.istarget,2)) = 0.5*lbmy(all(slr.istarget,2));
-  slratio.n = zeros(ng,1);
+  lbmy(istarget_equal) = 0.5*lbmy(istarget_equal);
   slratio.lg = lmg;
-  slratio.lb = slr.lb;
   slratio.lbmax = slr.lbmax;
   slratio.lambda = lam_y;
   slratio.nreq = nreq;

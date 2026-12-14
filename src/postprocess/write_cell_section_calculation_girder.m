@@ -67,7 +67,7 @@ Aw = result.msprop.Aw;
 F = result.msprop.F;
 material_name = result.msprop.material_name;
 slratio = result.slratio;
-has_slr = isstruct(slratio) && has_table_field(girder, 'slr_is_target');
+has_slr = isstruct(slratio);
 dangle = result.deflection_angle;
 if isempty(dangle)
   dangle = zeros(nng, 1);  % 梁たわみ検討オフ時
@@ -175,7 +175,7 @@ for i = 1:nstory
       has_axial = result.girderSectionHasAxial(ing);
       iwfs1 = [];
       if has_slr
-        iwfs1 = get_stiffening_member(girder, nonzeros(idnm2mg(ing,:)));
+        iwfs1 = get_stiffening_iwfs(girder, nonzeros(idnm2mg(ing,:)));
       end
       has_slr_report_ = ~isempty(iwfs1);
 
@@ -265,17 +265,18 @@ for i = 1:nstory
         is_ok_equal_ = slratio.isOkEqual(iwfs1);
         is_ok_end_ = slratio.isOkEnd(iwfs1);
         is_ok_slr_ = slratio.isOk(iwfs1);
-      end
-      if has_slr_report_ && slratio.lbreq1(iwfs1) > 0
-        nreq_ = abs(slratio.nreq(iwfs1));
-        lam_ = slratio.lambda(iwfs1);
-        % 等間隔配置の限界Lbを最大Lbが超える場合は補剛不能を示す *
-        if ~is_ok_equal_
-          scgbody{irow,12} = sprintf('必要補剛数(等) %.0f本*', nreq_);
-        else
-          scgbody{irow,12} = sprintf('必要補剛数(等) %.0f本', nreq_);
+        % 均等間隔の検定は名目梁の両外端が検定対象の梁だけで行う。
+        if girder.slr_is_target(ig1, 1) && girder.slr_is_target(ig2, 2)
+          nreq_ = abs(slratio.nreq(iwfs1));
+          lam_ = slratio.lambda(iwfs1);
+          % 等間隔配置の限界Lbを最大Lbが超える場合は補剛不能を示す *
+          if ~is_ok_equal_
+            scgbody{irow,12} = sprintf('必要補剛数(等) %.0f本*', nreq_);
+          else
+            scgbody{irow,12} = sprintf('必要補剛数(等) %.0f本', nreq_);
+          end
+          scgbody{irow,15} = sprintf('λ %d', ceil(lam_));
         end
-        scgbody{irow,15} = sprintf('λ %d', ceil(lam_));
       end
 
       nl_ = 0;

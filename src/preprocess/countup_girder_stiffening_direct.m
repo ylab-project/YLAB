@@ -105,10 +105,18 @@ idcnode = [member_column.idnode1 member_column.idnode2];
 idgnode = [member_girder.idnode1 member_girder.idnode2];
 idcnode_ = unique(idcnode(:));
 
-% 通し梁の中間節点を調べ、各部材の補剛間隔を確定する。
+% 保有耐力横補剛は断面算定の省略（F）指定によらない（SS7入力編12.6.1）。
+% 他の部材が取り付かない端もピン以外は含める。
+is_target_slr = member_girder.section_type == PRM.WFS ...
+  & gjoint(:,1:2) ~= PRM.PIN;
+
+% 分割前の梁ごとに、通し梁の中間節点を調べて各部材の補剛間隔を確定し、
+% 実際の補剛間隔と検定する端を求める。
+lbn = zeros(nng, 2);
+slr_lbmax = zeros(nmg, 1);
+nstiff_nom = zeros(nng, 1);
 for ing = 1:nng
-  isubs = ignominal(ing,:);
-  isubs(isubs==0) = [];
+  isubs = nonzeros(ignominal(ing,:));
   i0 = isubs(1);
   lnom = lgmn(i0);
 
@@ -146,21 +154,6 @@ for ing = 1:nng
       end
     end
   end
-end
-
-% 保有耐力横補剛は断面算定の省略（F）指定によらない（SS7入力編12.6.1）。
-% 他の部材が取り付かない端もピン以外は含める。
-is_target_slr = member_girder.section_type == PRM.WFS ...
-  & gjoint(:,1:2) ~= PRM.PIN;
-
-% 分割前の梁ごとに実際の補剛間隔と検定する端を求める。
-lbn = zeros(nng, 2);
-slr_lbmax = zeros(nmg, 1);
-nstiff_nom = zeros(nng, 1);
-for ing = 1:nng
-  isubs = nonzeros(ignominal(ing,:));
-  i0 = isubs(1);
-  lnom = lgmn(i0);
   lbn(ing, :) = [lb(i0, 1), lb(isubs(end), 2)];
 
   % 最大間隔は直接指定を優先し、未指定なら全区間から求める。

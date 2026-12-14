@@ -296,8 +296,12 @@ classdef PRM
     PENALTY_WEIGHTED_NORM = 2 % 項別係数のノルム
 
     %% 結合状態
-    PIN = 0               % ピン結合
+    PIN = 0               % ピン（回転剛性は0）
     FIX = Inf             % 剛接（回転剛性は無限大）
+
+    %% 結合状態の入力値（柱・梁の結合状態（指定））
+    JOINT_AUTO = -2       % 自動計算
+    JOINT_FIX = -1        % 固定
 
     %% 保有耐力横補剛
     STIFFNING_EVENLY_DISTRIBUTTION = 1  % 等間隔配置

@@ -2,7 +2,7 @@ function [msprop, dvec, dnode, felement, ignored_moment, ...
   stn, stcn, Mc, C, vix, viy, rvec, rs, dfn, rvec0, rs0, ...
   rs_analysis0, Mc0, dfn0, state, sw, lf, lr, lmem, lnm, ...
   lbnm, Iy0, Iz0, gphiI, gphiAs, gphiAn, cphiI, cbs, baseline, ...
-  node, story, floor, Cng, Cnc, nomgc, Fs, isSNsec] = ...
+  node, story, floor, Cng, Cnc, nomgc, Fs, isSNsec, joint_stiff] = ...
   analysis_frame(secdim, com, options)
 %analysis_frame - 骨組のマトリクス解析本体（剛性組立・変位・応力算定）
 %
@@ -64,6 +64,8 @@ function [msprop, dvec, dnode, felement, ignored_moment, ...
 %     nomgc    - 公称梁の検定位置情報（lb, xc, Mcn, Ncn 等）
 %     Fs       - 全断面の材料F値 [nsec×1] (N/mm²)
 %     isSNsec  - SN材の断面 [nsec×1]
+%     joint_stiff - 柱の端部の回転剛性 [nmec×4] (N.mm/rad)
+%       柱脚の自動計算は選定した柱脚断面の回転剛性に置き換える
 %
 %   備考:
 %     - 引張ブレース・支点浮き上がりが無い場合は Fast path を使用する。
@@ -284,32 +286,6 @@ Iy(isrigid_xm) = Iy(isrigid_xm)*PRM.RIGID_SCALE;
 Iz(isrigid_ym) = Iz(isrigid_ym)*PRM.RIGID_SCALE;
 An(isrigid_nm) = An(isrigid_nm)*PRM.RIGID_SCALE;
 
-% 端部の回転剛性。柱はX柱脚・柱頭、Y柱脚・柱頭の順に並ぶ。
-mejoint = PRM.FIX*ones(nme,4);
-mejoint(idmg2m,:) = member_girder.joint;
-mejoint(idmc2m,:) = member_column.joint;
-
-% 直接指定のない柱脚に限り、選定した断面の回転剛性を使う。
-for idir = [1 3]
-  ids = isnan(mejoint(:,idir));
-  mejoint(ids,idir) = cbs.stiff(idm2scb(ids));
-end
-
-% 下側区間が全域剛域なら、その方向だけ上側の剛域端へ移す。
-% 重量と断面表示に使う柱脚断面の割り当ては維持する。
-for ic = find(member_column.type == PRM.COLUMN_FOR_BRACE_FOUNDATION)'
-  im = idmc2m(ic);
-  iu = idmc2m(member_column.idsplit(ic));
-  if isrigid_xm(im)
-    mejoint(iu,1) = mejoint(im,1);
-    mejoint(im,1) = PRM.FIX;
-  end
-  if isrigid_ym(im)
-    mejoint(iu,3) = mejoint(im,3);
-    mejoint(im,3) = PRM.FIX;
-  end
-end
-
 % 通し部材の部材長（構造階高ベース）
 lnm = lm;
 idmeg = nominal_girder.idmeg;
@@ -349,6 +325,34 @@ idg2ng = member_girder.idnominal(:,1);
 lbnm = zeros(nme,4);
 lbnm(mtype==PRM.GIRDER,:) = nomgc.lb(idg2ng, :);
 lbnm(mtype==PRM.COLUMN,1:3) = lbnc;
+
+%% 柱梁端部の結合条件
+% 直接指定のない柱脚に限り、選定した断面の回転剛性を使う。
+joint_stiff = member_column.joint;
+for j = [1 3]
+  ids = isnan(joint_stiff(:,j));
+  joint_stiff(ids,j) = cbs.stiff(idm2scb(idmc2m(ids)));
+end
+
+% 端部の回転剛性。柱はX柱脚・柱頭、Y柱脚・柱頭の順に並ぶ。
+mejoint = PRM.FIX*ones(nme,4);
+mejoint(idmg2m,:) = member_girder.joint;
+mejoint(idmc2m,:) = joint_stiff;
+
+% 下側区間が全域剛域なら、その方向だけ上側の剛域端へ移す。
+% 重量と断面表示に使う柱脚断面の割り当ては維持する。
+for ic = find(member_column.type == PRM.COLUMN_FOR_BRACE_FOUNDATION)'
+  im = idmc2m(ic);
+  iu = idmc2m(member_column.idsplit(ic));
+  if isrigid_xm(im)
+    mejoint(iu,1) = mejoint(im,1);
+    mejoint(im,1) = PRM.FIX;
+  end
+  if isrigid_ym(im)
+    mejoint(iu,3) = mejoint(im,3);
+    mejoint(im,3) = PRM.FIX;
+  end
+end
 
 %% 取込済み部材端力の等価節点荷重
 % 部材端力は節点位置の固定端力であり、ピン端も含めて入力値のまま
@@ -710,7 +714,8 @@ Cnc = calc_modified_Cnc(rs, com.nominal.column.idmec, idmc2m);
 
 %% 柱梁耐力比算定用の軸力による全塑性曲げモーメント低下率の算定
 % 旧形式の直接入力柱は曲げ耐力の計算対象から外す。
-ids = stype(idm2s(idmc2m)) ~= PRM.SECPROP_DIRECT | idm2mat(idmc2m) > 0;
+% ii は材料名を持たない旧形式の直接入力の部材を表す。
+ids = ~ii(idmc2m);
 [vix, viy] = reduction_rate(cgsrn(idmc2m, :), A(idmc2m), ...
   Fm(idmc2m), ids, lcdir);
 

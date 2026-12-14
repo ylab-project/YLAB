@@ -74,7 +74,7 @@ xvar = xvar(:);                               % 設計変数を列ベクトル�
   Mc, C, vix, viy, rvec, rs, dfn, rvec0, rs0, rs_analysis0, ...
   Mc0, dfn0, state, sw, lf, lr, lmem, lnm, lb, Iy, Iz, gphiI, ...
   gphiAs, gphiAn, cphiI, cbs, baseline, node, story, floor, Cng, Cnc, ...
-  nomgc, Fs, isSNsec] = analysis_frame(secdim, com, options);
+  nomgc, Fs, isSNsec, joint_stiff] = analysis_frame(secdim, com, options);
 lm = lmem.stiff;
 lm_weight = lmem.weight;
 
@@ -537,6 +537,7 @@ result.lm_bk_nominal = lm_bk_nom_x;
 result.lm_bk_nominal_x = lm_bk_nom_x;
 result.lm_bk_nominal_y = lm_bk_nom_y;
 result.cbs = cbs;
+result.joint_stiff = joint_stiff;
 result.baseline = baseline;
 result.node = node;
 result.floor = floor;
