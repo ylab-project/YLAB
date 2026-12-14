@@ -1,8 +1,8 @@
-function [cvec, result, restoration] = analysis_constraint( ...
-  xvar, secdim, com, options)
+function [cvec, result, restoration, rank_rc_girder] = ...
+  analysis_constraint(xvar, secdim, com, options)
 %analysis_constraint - 構造解析を実行し制約条件を評価する
 %
-%   [cvec, result, restoration] =
+%   [cvec, result, restoration, rank_rc_girder] =
 %     analysis_constraint(xvar, secdim, com, options) は、
 %   フレーム解析を実行し、許容応力度比・層間変形・幅厚比等の
 %   制約を評価して制約値ベクトルを返す。評価対象の制約は
@@ -16,8 +16,9 @@ function [cvec, result, restoration] = analysis_constraint( ...
 %
 %   出力引数:
 %     cvec        - 制約値ベクトル [1×ncon]（正の値が制約違反）
-%     result      - 詳細結果構造体（応力、変形、諸元等）
+%     result      - 詳細結果。復元用データを返すときは探索用の項目のみ
 %     restoration - 復元用データ構造体
+%     rank_rc_girder - LSFR開始時に保存する名目梁のRC梁種別 [nng×1]
 %
 %   備考:
 %     - secdim は呼び出し元が xvar に対応させて渡す。本関数は両者の
@@ -206,13 +207,30 @@ if do_stress_eval
     girderSectionHasAxial = has_i | has_c | has_j;
   end
 end
-%% 層間変形角制約
-if coptions.consider_inter_story
+%% 層間変形角とRC基礎梁の種別推定
+% LSFRの探索中は開始時の種別を使い、それ以外は対象階の倍率を求める。
+do_rank_eval = coptions.consider_group_rank || need_result || nargout == 4;
+ifl = [];
+if do_rank_eval && ~isfield(com, 'rank_rc_girder')
+  secg = com.section.girder;
+  alfa = nan(numel(idfl2s), 4);
+  ids = isfinite(secg.j) & secg.idfloor_factor > 0;
+  ifl = unique(secg.idfloor_factor(ids));
+end
+
+% 制約を無効にした場合も、面積等価の終点には同じ最大角を使う。
+if coptions.consider_inter_story || ~isempty(ifl)
   [condrift, drift_angle, drift_idcolumn, drift_dx, drift_dy, ...
     drift_height, drift_delta_x, drift_delta_y] = ...
     eval_interstory_drift(dnode, column_floor_height, ...
     lcdir, dmax, idfl2s, idmc2st, idc2n, idn2st, ...
     com.floor.standard_height, options);
+end
+if ~isempty(ifl)
+  alfa(ifl, :) = calc_rc_girder_shear_factor(com, ifl, msprop, vix, ...
+    viy, node, cxl, brace_in_story, Qm, drift_angle);
+end
+if coptions.consider_inter_story
   condrift = condrift+coptions.alfa_inter_story;
 else
   condrift = [];
@@ -244,6 +262,14 @@ end
 %% 幅厚比制約と部材群種別
 conwtg = []; conwtc = [];
 confa = []; confc = [];
+% 初期点の実評価では、同じ一次応力から探索用のRC梁種別も返す。
+if do_rank_eval
+  if isfield(com, 'rank_rc_girder')
+    rank_rc_girder = com.rank_rc_girder;
+  else
+    rank_rc_girder = calc_rc_girder_rank(com, rs0, alfa);
+  end
+end
 if coptions.consider_section_wt_ratio || coptions.consider_group_rank ...
     || need_result
   % 通常評価と候補生成で実効要求と評価対象を共用する。
@@ -257,7 +283,7 @@ if coptions.consider_section_wt_ratio || coptions.consider_group_rank ...
     % 判定ランクを代表断面から全断面へ展開し、種別別水平力を確定する
     ranksection = drank(com.section.property.idsrep);
     [confa, confc, rankmember, Qrank] = calc_group_rank(com, ...
-      ranksection(idm2s), Qm);
+      ranksection(idm2s), Qm, rank_rc_girder);
     if ~coptions.consider_group_rank
       confa = []; confc = [];
     end
@@ -391,7 +417,7 @@ if any(is_brb)
 end
 
 %% 出力引数に応じた結果の設定
-if nargout==3
+if nargout >= 3
   restoration.slratio = slratio;
   restoration.C = C;
   restoration.vix = vix;

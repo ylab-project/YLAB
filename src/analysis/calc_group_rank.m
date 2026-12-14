@@ -1,14 +1,16 @@
-function [confa, confc, drank, Qrank] = calc_group_rank(com, drank0, Qm)
+function [confa, confc, drank, Qrank] = calc_group_rank( ...
+  com, drank0, Qm, rankgirder)
 %calc_group_rank - 部材種別を補正し群種別の割合制約を評価する
 %
-%   [confa, confc, drank, Qrank] = calc_group_rank(com, drank0, Qm) は、
-%   名目部材と接続梁の最下位種別を採り、階上端直下の水平力を種別別に
-%   集計する。対応部材を補正・集計し、FDも集計に含める。
+%   [confa, confc, drank, Qrank] = calc_group_rank(com, drank0, Qm,
+%   rankgirder) は、名目部材と接続梁の最下位種別を採り、階上端直下の
+%   水平力を種別別に集計する。FDも集計に含める。
 %
 %   入力引数:
 %     com    - 部材対応と階別の要求種別・余裕率
 %     drank0 - 補正前の部材種別 [nme×1]（0=未対応、FA～FD=1～4）
 %     Qm     - 部材の符号付き水平力 [nme×nlc] (N)
+%     rankgirder - 名目梁のRC梁種別 [nng×1]（省略可）
 %
 %   出力引数:
 %     confa - 要求AのFA割合制約 [nconfa×1]
@@ -25,6 +27,17 @@ nominal = com.nominal.property;
 idnm2m = nominal.idme;
 nmtype = nominal.mtype;
 idm2n = [mp.idnode1 mp.idnode2];
+if isfield(com, 'rank_rc_girder')
+  rankgirder = com.rank_rc_girder;
+elseif nargin < 4
+  rankgirder = [];
+end
+if any(rankgirder)
+  girder = com.member.girder;
+  rank = rankgirder(girder.idnominal(:, 1));
+  ids = rank > PRM.RANK_NONE;
+  drank0(girder.idme(ids)) = rank(ids);
+end
 drank = drank0;
 
 % 0埋めされた既存の区間対応から、名目部材の最下位を一括集約する。

@@ -11,7 +11,7 @@ function floor = set_group_rank_block(dbc, floor, options)
 %     options - 一括指定、地下階数、PH階数を含む計算条件
 %
 %   出力引数:
-%     floor - rank_groupとFA・FC割合の余裕率を加えた階データ
+%     floor - 要求群種別とFA・FC割合の余裕率
 
 coptions = options.coptions;
 idfloor = find(~floor.isdummy);

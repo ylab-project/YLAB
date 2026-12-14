@@ -2,7 +2,33 @@ function [condrift, drift_angle, idcolumn, dx, dy, drift_height, ...
   drift_delta_x, drift_delta_y] = eval_interstory_drift( ...
   dispnode, floor_height, lcdir, dmax, idfl2s, idmc2st, idc2n, ...
   idn2st, floor_standard_height, options)
-%eval_interstory_drift - 層間変形角制約を評価する
+%eval_interstory_drift - 各階の最大層間変形角と制約値を求める
+%
+%   [condrift, drift_angle, idcolumn, dx, dy, drift_height, ...
+%     drift_delta_x, drift_delta_y] = eval_interstory_drift( ...
+%     dispnode, floor_height, lcdir, dmax, idfl2s, idmc2st, idc2n, ...
+%     idn2st, floor_standard_height, options) は、加力方向の変形角の
+%   絶対値が最大の柱位置を各階で選ぶ。塔屋は評価から除く。
+%
+%   入力引数:
+%     dispnode - 一次解析の節点変位 [nnode×6×nlc]（mm、rad）
+%     floor_height - 各柱のX・Y方向の階高 [nmc×2]（mm）
+%     lcdir - 荷重ケースごとの加力方向 [nlc×1]
+%     dmax - 層間変形角の制限値の逆数
+%     idfl2s - 階に対応する層番号 [nfl×1]
+%     idmc2st - 柱の層番号 [nmc×1]
+%     idc2n - 柱の両端の節点番号 [nmc×2]
+%     idn2st - 節点の層番号 [nnode×1]
+%     floor_standard_height - 標準階高 [nfl×1]（mm）
+%     options - PH階数を含む計算条件
+%
+%   出力引数:
+%     condrift - 地震時の制約値（階ごとに並べた列ベクトル）
+%     drift_angle - 符号付き最大層間変形角 [評価階数×nlc]
+%     idcolumn - 採用した柱番号 [nfl×nlc]
+%     dx, dy - 各柱のX・Y方向の層間変形角 [nmc×nlc]
+%     drift_height - 採用した階高 [評価階数×nlc]（mm）
+%     drift_delta_x, drift_delta_y - 同位置の層間変位（mm）
 
 % 定数
 nlc = size(dispnode, 3);
@@ -50,7 +76,7 @@ for icol = 1:nmc
   end
 end
 
-% 柱chainの実効上端柱と結合高さを前計算（荷重ケース・階に不変）。
+% 連続する柱の上端と結合高さを全荷重ケース・全階に共通で求める。
 % 上柱の階高が 0 の場合に下柱と結合して評価するための対応表。
 upper_of = zeros(nmc, 1);
 combined_height = zeros(nmc, 1);
@@ -68,7 +94,7 @@ end
 for ifl = 1:ncalc_floor
   target_story = idfl2s(ifl);
   for ilc = 1:nlc
-    switch ilc
+    switch lcdir(ilc)
       case {PRM.EXP, PRM.EXN}
         idxy = 1;
       case {PRM.EYP, PRM.EYN}
@@ -108,10 +134,22 @@ end
 
 % 制約関数値に変換（絶対値で評価）
 condrift = reshape(abs(drift_angle(:, lcdir > 1)), [], 1) * dmax - 1;
+
 return
 
   function try_candidate(b_node, t_node, height)
-  %try_candidate - 候補柱の層間変形角を評価し最大値を更新する（内部）
+    %try_candidate - 候補柱の層間変形角を評価し最大値を更新する
+    %
+    %   try_candidate(b_node, t_node, height) は、加力方向の変形角を
+    %   求め、最大値とその柱位置、階高、変位を更新する。
+    %
+    %   入力引数:
+    %     b_node, t_node - 下端と上端の節点番号
+    %     height - 変形角を求める高さ（mm）
+    %
+    %   出力引数:
+    %     なし
+
     if height <= 0
       return
     end
@@ -129,6 +167,7 @@ return
       best_dx = ddx;
       best_dy = ddy;
     end
+
     return
   end
 end

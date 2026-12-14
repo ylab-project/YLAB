@@ -1,17 +1,16 @@
 function section_girder = set_section_rc_girder_block(dbc, com)
 %set_section_rc_girder_block - RC梁断面ブロックの読み込み
 %
-%   section_girder = set_section_rc_girder_block(dbc, com) は、入力
-%   データの「RC梁断面」ブロックを読み込み、RC梁の断面情報テーブルを
-%   返す。S梁断面と同じテーブル構造を採用する。
+%   section_girder = set_section_rc_girder_block(dbc, com) は、
+%   最下層の梁の種別推定に使う応力中心間距離と階番号を求める。
 %
 %   入力引数:
 %     dbc - データブロックコンテナ
 %     com - 共通オブジェクト
 %
 %   出力引数:
-%     section_girder - RC梁断面テーブル [n×14]
-%       主要列はset_section_steel_girder_blockと同じ。
+%     section_girder - RC梁断面表。jは応力中心間距離 [mm]（不明はNaN）、
+%       idfloor_factorは地震時せん断力に掛ける倍率の適用階（対象外は0）
 %
 %   備考:
 %     - RC梁は最適化対象外のためidvar=0。
@@ -77,12 +76,25 @@ for i=1:n
   end
 end
 
+% 最下層のRC梁では実断面のせいから応力中心間距離を求める。
+j = nan(n, 1);
+idfloor_factor = zeros(n, 1);
+ids = find(idznominal == 1 & dimension(:, 2) > PRM.RC_GIRDER_DT);
+j(ids) = PRM.RC_GIRDER_J_RATIO * (dimension(ids, 2) - PRM.RC_GIRDER_DT);
+for i = reshape(ids, 1, [])
+  ifl = find(~com.floor.isdummy & com.floor.idstory > idstory(i), 1);
+  if ~isempty(ifl)
+    idfloor_factor(i) = ifl;
+  end
+end
+
 % 部材種別
 rank = zeros(n,1);
 
 % 結果の保存
 section_girder = table(name, subindex, story_name, full_name, ...
   id_section_list, type_name, idstory, type, idmaterial, idz, ...
-  idznominal, idvar, rank, dimension);
+  idznominal, idvar, rank, dimension, j, idfloor_factor);
+
 return
 end

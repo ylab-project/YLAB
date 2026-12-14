@@ -1,8 +1,9 @@
-function [xopt, fopt, exitflag, history] = lsr(xvar, com, history, options)
+function [xopt, fopt, exitflag, history] = lsr(xvar, com, history, ...
+  options, initial)
 %lsr - 近傍探索と復元候補の実評価で設計変数を更新する
 %
-%   [xopt, fopt, exitflag, history] = lsr(xvar, com, history, options)
-%   は、LSRまたはLSFRの候補を同じペナルティ係数で比較する。
+%   [xopt, fopt, exitflag, history] = lsr(xvar, com, history, options,
+%     initial) は、LSRまたはLSFRの候補を同じペナルティ係数で比較する。
 %   幅厚比・群種別の復元候補は写像済み断面と対で実評価へ渡す。
 %   LSRは候補の操作値、LSFRは候補の選定断面から書き戻した設計変数で
 %   制約を評価し、採用した値を次反復の基点にする。
@@ -12,14 +13,15 @@ function [xopt, fopt, exitflag, history] = lsr(xvar, com, history, options)
 %     com     - 断面・部材・解析条件の共通データ
 %     history - 再開する探索履歴（新規探索時は空）
 %     options - 探索条件と実行オプション
+%     initial - 同じ試行のLSFR開始時の記録（省略可）
 %
 %   出力引数:
 %     xopt, fopt - 選択した設計変数と目的関数値
 %     exitflag   - 探索の終了状態
 %     history    - 各反復の評価値と選択した設計変数
 
-do_lsfr = strcmp(options.algorithm, 'LSFR') || ...
-  (strcmp(options.algorithm, 'LSR_LSFR') && options.idphase >= 2);
+first_lsfr = get_first_lsfr_phase(options.algorithm);
+do_lsfr = options.idphase >= first_lsfr;
 is_pure_lsr = ~do_lsfr;
 collect_lsr_timing = is_pure_lsr && ~isempty(options.lsfr_diagnostic_file);
 
@@ -52,7 +54,9 @@ consider_column_diameter_gap = copts.consider_column_diameter_gap;
 consider_slenderness_ratio = copts.consider_slenderness_ratio;
 consider_joint_bearing_strength = copts.consider_joint_bearing_strength;
 secmgr.idphase = options.idphase;
-com = prepare_lsr_worker_com(com, options.do_parallel);
+secg = com.section.girder;
+freeze_rc = do_lsfr && isfield(secg, 'j') && ...
+  any(isfinite(secg.j) & secg.idfloor_factor > 0);
 
 % 探索を再開するときは、履歴を指定した反復まで切り詰める。
 resume_index = [];
@@ -62,8 +66,30 @@ if ~isempty(history)
   history = trim_history(history, resume_index);
 end
 
+if freeze_rc
+  if nargin < 5 || isempty(initial)
+    initial = [];
+    if ~isempty(history)
+      initial = history.initial;
+    end
+  end
+  if isfield(initial, 'rank_rc_girder')
+    com.rank_rc_girder = initial.rank_rc_girder;
+  elseif ~isempty(initial)
+    % 旧履歴には種別がない。開始フェーズの断面を復元して一度評価する。
+    idphase = options.idphase;
+    options.idphase = first_lsfr;
+    secmgr.idphase = options.idphase;
+    evaluate_point(initial.xvar);
+    options.idphase = idphase;
+    secmgr.idphase = idphase;
+  end
+end
+
 % 現フェーズの初期点または履歴から復元した点を評価する。
 [xvar, secdim, fval, cvec] = evaluate_point(xvar);
+% 初期評価で確定したRC梁種別も並列ワーカーへ渡す。
+com = prepare_lsr_worker_com(com, options.do_parallel);
 if do_lsfr
   % フェーズ内で最終断面ごとに目的関数値と制約値を保持する。
   cache = configureDictionary('cell', 'cell');
@@ -144,6 +170,9 @@ else
       evaluate_point(history.xvar(row, :));
     update_history_row(row, xold, fvalold, cvecold);
   end
+end
+if freeze_rc
+  history.initial.rank_rc_girder = com.rank_rc_girder;
 end
 history = ensure_lsr_history_info(history);
 exitflag = PRM.EXITFLAG_MAXITER;
@@ -447,7 +476,13 @@ return
       x = write_back_xvar(secdim_, com, options);
     end
     com = update_frame_data(secdim_, com, options);
-    cvec_ = analysis_constraint(x, secdim_, com, options);
+    if freeze_rc && ~isfield(com, 'rank_rc_girder')
+      % 同じ架構解析で求めたRC梁の種別を、以後の候補評価に渡す。
+      [cvec_, ~, ~, com.rank_rc_girder] = analysis_constraint( ...
+        x, secdim_, com, options);
+    else
+      cvec_ = analysis_constraint(x, secdim_, com, options);
+    end
     fval_ = objective_lsr(secdim_, secmgr, com.steel_cost, com.section);
 
     return

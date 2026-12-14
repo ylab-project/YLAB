@@ -276,19 +276,20 @@ function [Gmat, g0] = group_coefficients(Dmat, idm2rank, idm2s, ...
 %
 %   出力引数:
 %     Gmat - 種別境界変数の線形係数
-%     g0   - 対応部材をすべてFAとした群割合制約
+%     g0   - 対応する鋼部材をFAとし、RC梁の固定種別を含めた群割合制約
 
 supported = cellfun(@(r) r(1) > PRM.RANK_NONE, rrows);
-drank = double(supported(idm2s));
-[fa, fc] = calc_group_rank_force(com, drank, Qm);
+% 鋼部材をFAとしたときも、固定したRC梁は接続柱の下限となる。
+[fa, fc, drank] = calc_group_rank(com, double(supported(idm2s)), Qm);
 g0 = [fa; fc];
 nrank = size(Dmat, 1);
 gcell = cell(3*nrank, 1);
 for ir = 1:nrank
+  ids = idm2rank == ir;
   previous = g0;
   for k = 1:3
     rank = drank;
-    rank(idm2rank == ir) = k + 1;
+    rank(ids) = max(drank(ids), k + 1);
     [fa, fc] = calc_group_rank_force(com, rank, Qm);
     gcell{(k-1)*nrank + ir} = [fa; fc] - previous;
     previous = [fa; fc];

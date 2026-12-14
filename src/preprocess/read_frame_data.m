@@ -242,6 +242,8 @@ com.nvar = max((variable.idvar));
 section.column = section_column;
 
 %% RC断面(梁)
+section_girder.j = nan(height(section_girder), 1);
+section_girder.idfloor_factor = zeros(height(section_girder), 1);
 section_rc_girder = set_section_rc_girder_block(dbc, com);
 if ~isempty(section_rc_girder)
   section_girder = [section_girder; section_rc_girder];

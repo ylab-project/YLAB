@@ -3,9 +3,9 @@ function [head, body] = write_cell_column_girder_group_rank( ...
 %write_cell_column_girder_group_rank - 柱・梁群の種別の推定帳票を作る
 %
 %   [head, body] = write_cell_column_girder_group_rank(com, result,
-%   ilc) は、一次解析の水平力と幅厚比による部材種別から、
-%   一般階の柱・梁群の種別を推定する。柱と接続梁の全方向の最下位を
-%   採用し、FD部材を考慮する。接合部・横補剛・柱脚は評価しない。
+%   ilc) は、一次解析の水平力と補正後の部材種別から、一般階の
+%   柱・梁群の種別を推定する。種別を評価できない部材は除外し、
+%   その旨を備考に示す。接合部・横補剛・柱脚は評価しない。
 %
 %   入力引数:
 %     com     - 階、部材、名目部材の対応
@@ -34,8 +34,7 @@ floor = com.floor;
 idfloor = flip(find(floor.rank_group > 0));
 ngroup = numel(idfloor);
 
-% 種別と水平力は calc_group_rank が補正・集計した値を読む。未対応の
-% 接続梁を含む群を未判定にするため、補正前の種別も断面番号で参照する
+% 未評価部材は補正後も0。主体構造の表示には鋼断面の種別を使う。
 drank0 = result.rank.section(mp.idsec);
 drank = result.rank.member;
 
@@ -55,13 +54,19 @@ note = ['一次解析による推定（全方向の柱・接続梁で最下位�
 for igroup = 1:ngroup
   ifl = idfloor(igroup);
   idme = find(target & any(mp.idfloor == ifl, 2));
+  body{igroup, 1} = floor.name{ifl};
+  if ~isempty(idme) && all(drank0(idme) > PRM.RANK_NONE)
+    body{igroup, 2} = 'S';
+  end
+
+  % 備考には、柱の種別補正に関わる接続梁の除外も示す。
   idme_rank = get_group_rank_members(com, idme);
+  % FDの判定対象を、水平力を集計した評価済みの柱・梁にそろえる。
+  idme = idme(drank(idme) > PRM.RANK_NONE);
   rank = PRM.RANK_NONE;
   reason = '';
   if isempty(idme)
     reason = '／対象部材なし';
-  elseif any(drank0(idme_rank) == PRM.RANK_NONE)
-    reason = '／種別未評価の部材あり';
   else
     % 数値集計と判定はN・丸め前の値で行う。割合の分母はFA～FCの
     % 合計Q（SS7計算編12.3.7）とし、FDを含むQ_totalはQ(合計)欄に使う
@@ -99,16 +104,19 @@ for igroup = 1:ngroup
       'UniformOutput', false);
   end
 
-  body{igroup, 1} = floor.name{ifl};
-  if ~isempty(idme) && all(drank0(idme) > PRM.RANK_NONE)
-    body{igroup, 2} = 'S';
-  end
   if rank == PRM.RANK_NONE
     body{igroup, 12} = '未判定';
   else
     body{igroup, 12} = PRM.GROUP_RANK_NAME{rank};
   end
   body{igroup, 13} = [note reason];
+  if any(drank(idme_rank) == PRM.RANK_NONE)
+    body{igroup, 13} = [body{igroup, 13} '／種別未評価の部材を除外'];
+  end
+  if any(drank0(idme_rank) == PRM.RANK_NONE & drank(idme_rank) > 0)
+    body{igroup, 13} = [body{igroup, 13} '／RC基礎梁はτu/Fc' ...
+      'による推定、破壊モード未評価・保証設計未評価'];
+  end
 end
 
 return

@@ -94,11 +94,19 @@ if isempty(iter_set)
 end
 for idtrial = iter_set
   rng(idtrial);
+  % 同一試行のLSFRフェーズ間で開始時のRC梁種別を引き継ぐ。
+  initial = [];
 
   % 履歴ファイル読み込み
   if (options.idtrial_resume == idtrial && exist('resume','var'))
     [x0, history] = load_trial;
     start_idphase = options.idphase_resume;
+    first_lsfr = get_first_lsfr_phase(options.algorithm);
+    if isfield(history.initial, 'rank_rc_girder')
+      initial = history.initial;
+    elseif start_idphase > first_lsfr
+      initial = resume.history(idtrial, first_lsfr).initial;
+    end
   else
     % ランダム初期解生成
     if idtrial>1 || isempty(options.x0)
@@ -128,7 +136,11 @@ for idtrial = iter_set
       return
     end
     options.mu = f0*options.mu0(options.idphase);
-    [xopt, fval, exitflag, history] = lsr(x0, com, history, options);
+    [xopt, fval, exitflag, history] = lsr(x0, com, history, options, ...
+      initial);
+    if isfield(history.initial, 'rank_rc_girder')
+      initial = history.initial;
+    end
     save_trial
   end
 end
