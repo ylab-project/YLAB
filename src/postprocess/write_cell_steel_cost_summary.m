@@ -91,12 +91,20 @@ else
   end
   wt(:, IPTOT) = sum(wt(:, 1:IPTOT-1), 2);
 
-  % 種類名順でソート
-  [wt, grp, rep_is] = sort_by_type(wt, grp, rep_is, nrows, secmgr);
+  % 断面ごとの表示を一度求め、同じ種類名を並べ替えにも使う。
+  labels = cell(nrows, 3);
+  for r = 1:nrows
+    is = rep_is(r);
+    [labels{r, 1}, labels{r, 2}, labels{r, 3}] = ...
+      format_steel_cost_section(stype(is), secdim(is, :), secmgr, ...
+      material, grp(r, 3));
+  end
+  ord = sort_by_type(grp, labels(:, 1));
+  wt = wt(ord, :);
+  grp = grp(ord, :);
 
   % ブロック1: 鉄骨重量
-  blk1 = build_steel_weight_block(grp, rep_is, wt, nrows, ...
-    npart, NFIX, NCOL, stype, secdim, secmgr, material);
+  blk1 = build_steel_weight_block(labels(ord, :), wt, npart, NFIX, NCOL);
   sub1 = sum(wt, 1);
 
   % ブロック2: 割増重量
@@ -182,94 +190,46 @@ function wt = accum_grp(wt, grp, secdim, part, mask, ip)
   return
 end
 
-function [wt, grp, rep_is] = sort_by_type(wt, grp, rep_is, nrows, secmgr)
-%sort_by_type - 種類名順でソート
+function ord = sort_by_type(grp, names)
+%sort_by_type - 部位別集計表の種類、材料、断面の順に行番号を返す
 %
-%   [wt, grp, rep_is] = sort_by_type(
-%     wt, grp, rep_is, nrows, secmgr) は、種類名（sl.type）の
-%   優先度順で wt/grp/rep_is を並べ替える。SS7の部位別集計表と
-%   同じ並び順にする。
+%   ord = sort_by_type(grp, names) は、帳票の種類名を優先順に並べる。
 %
 %   入力引数:
-%     wt     - 重量テーブル [nrows×npart]
-%     grp    - グループキー [nrows×3]
-%     rep_is - 各グループの代表セクションID [nrows×1]
-%     nrows  - グループ数
-%     secmgr - 断面マネージャ
+%     grp   - 断面リスト、断面、材料の番号 [nrows×3]
+%     names - 鉄骨重量の種類欄 [nrows×1]
 %
 %   出力引数:
-%     wt     - ソート後の重量テーブル
-%     grp    - ソート後のグループキー
-%     rep_is - ソート後の代表セクションID
-  order = zeros(nrows, 1);
-  map = containers.Map({'細幅', '中幅', '広幅', 'BCR', ...
-    'STKR', 'BCP', '山形鋼', '溝形鋼', '平鋼', 'ﾀｰﾝﾊﾞｯｸﾙ'}, ...
-    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10});
-  for r = 1:nrows
-    idsl = grp(r, 1);
-    idsn = grp(r, 2);
-    sl = secmgr.secList.list{idsl};
-    tname = normalize_ss7_steel_type_name(sl.type{idsn});
-    if isKey(map, tname)
-      order(r) = map(tname);
-    else
-      order(r) = 99;
-    end
-  end
+%     ord - 並べ替え後の行番号 [nrows×1]
+  types = {'細幅', '中幅', '広幅', 'BCR', 'STKR', 'BCP', ...
+    '山形鋼', '溝形鋼', '平鋼', 'ﾀｰﾝﾊﾞｯｸﾙ'};
+  [~, order] = ismember(names, types);
+  order(order == 0) = numel(types) + 1;
   [~, ord] = sortrows([order, grp(:, 3), grp(:, 1:2)]);
-  grp = grp(ord, :);
-  rep_is = rep_is(ord);
-  wt = wt(ord, :);
 
   return
 end
 
-function blk = build_steel_weight_block(grp, rep_is, ...
-  wt, nrows, npart, NFIX, NCOL, stype, secdim, secmgr, ...
-  material)
-%build_steel_weight_block - 鉄骨重量ブロック(ブロック1)を構築
+function blk = build_steel_weight_block(labels, wt, npart, NFIX, NCOL)
+%build_steel_weight_block - 鉄骨重量の明細と小計を作る
 %
-%   blk = build_steel_weight_block(
-%     grp, rep_is, wt, nrows, npart,
-%     NFIX, NCOL, stype, secdim, secmgr, material) は、
-%   グループごとの鉄骨重量行と小計行を含むブロックを構築する。
+%   blk = build_steel_weight_block(labels, wt, npart, NFIX, NCOL) は、
+%   種類・断面・材料の表示と各部位の重量を並べる。
 %
 %   入力引数:
-%     grp      - グループキー [nrows×3]
-%     rep_is   - 各グループの代表セクションID [nrows×1]
-%     wt       - 部位別重量テーブル [nrows×npart]
-%     nrows    - グループ数
-%     npart    - 部位数（合計列を含む）
-%     NFIX     - 固定列数（部位列の前にある列の数）
-%     NCOL     - 全列数
-%     stype    - 断面種別配列
-%     secdim   - 断面寸法配列
-%     secmgr   - 断面マネージャ
-%     material - 材料情報構造体
+%     labels - 種類、鉄骨断面、材料の表示 [nrows×3]
+%     wt     - 部位別重量 [nrows×npart]
+%     npart  - 合計を含む部位数
+%     NFIX   - 部位列の前にある固定列の数
+%     NCOL   - 出力列数
 %
 %   出力引数:
-%     blk - ブロック1のセル配列 [(nrows+1)×NCOL]
+%     blk - 鉄骨重量の明細と小計 [(nrows+1)×NCOL]
+  nrows = size(wt, 1);
   blk = cell(nrows + 1, NCOL);
+  blk(1:nrows, [2 3 5]) = labels;
+  blk{1, 1} = '　　 鉄骨重量　[t]';
   for r = 1:nrows
-    is = rep_is(r);
-    im = grp(r, 3);
-    idsl = grp(r, 1);
-    idsn = grp(r, 2);
-    stype_ = stype(is);
-    sl = secmgr.secList.list{idsl};
-    tname = normalize_ss7_steel_type_name(sl.type{idsn});
-    if stype_ == PRM.TB
-      sym = sl.label{idsn};
-    else
-      sym = sl.symbol{idsn};
-    end
-    mname = material.name{im};
-    if r == 1
-      blk{r, 1} = '　　 鉄骨重量　[t]';
-    end
-    blk{r, 2} = tname;
-    blk{r, 3} = format_steel_cost_dim(stype_, secdim(is, :), sym);
-    blk{r, 5} = mname;
     for ip = 1:npart
       if wt(r, ip) > 0
         blk{r, NFIX + ip} = sprintf('%.2f', wt(r, ip));
@@ -345,7 +305,9 @@ function [blk, sub2] = build_extra_weight_block(grp, ...
       if mi == 1
         blk{mi, 1} = '　　 割増重量　[t]';
       end
-      blk{mi, 5} = material.name{umat2(mi)};
+      if umat2(mi) > 0
+        blk{mi, 5} = material.name{umat2(mi)};
+      end
       for ip = 1:npart
         if abs(extra2(mi, ip)) > 1e-12
           blk{mi, NFIX + ip} = sprintf('%.2f', extra2(mi, ip));
@@ -497,4 +459,3 @@ function maker = get_brb_maker(type_code)
 
   return
 end
-

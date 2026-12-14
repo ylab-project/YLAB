@@ -56,7 +56,7 @@ idscb2s = idsc2s(section.column_base.idsecc);
 idsg2s = section.girder.idsec;
 idm2n = [member.property.idnode1 member.property.idnode2];
 idm2s = member.property.idsec;
-idmc2s = idm2s(mtype==PRM.COLUMN);
+idmc2s = idm2s(member_column.idme);
 idmc2st = member.column.idstory;
 cz_std = member.column.cz_std;  % 通り心ベース方向余弦Z成分
 mcstype = stype(idmc2s);  % 柱断面タイプ
@@ -85,8 +85,11 @@ idmc2sf2y = idmc2sf2y(idmc2input, :);
 idmc2mf2x = idmc2mf2x(idmc2input, :);
 idmc2mf2y = idmc2mf2y(idmc2input, :);
 idmg2sg = member.girder.idsecg;
-idmg2sfl = member.girder.idsec_facel;
-idmg2sfr = member.girder.idsec_facer;
+idsec = [0; idmc2s];
+idmg2sfl = reshape(idsec(member_girder.idmec1 + 1), ...
+  size(member_girder.idmec1));
+idmg2sfr = reshape(idsec(member_girder.idmec2 + 1), ...
+  size(member_girder.idmec2));
 
 % 構造階高と接続節点はupdate_frame_dataで確定済み。
 stdh = story.delta_height;
@@ -115,7 +118,7 @@ gcxl = cxl(mtype == PRM.GIRDER, :);
 gcyl = cyl(mtype == PRM.GIRDER, :);
 if options.consider_allowable_stress_at_face
   lf.girder = comp_face_length_girder(secdim, stype, idmg2sfl, ...
-    idmg2sfr, idscb2s, cbs.Df, gcxl, idmg2n, idsup2n);
+    idmg2sfr, idscb2s, cbs.Df, gcxl, idmg2n, idsup2n, member);
   [lf.columnx, lf.columny] = comp_face_length_column(...
     secdim, stdh, member.column_input.idz(idmc2input, :), ...
     member_girder.level, stype, idmc2sf1x_geo, idmc2sf2x_geo, ...
@@ -131,7 +134,7 @@ lr.columny = zeros(nmec,2);
 lr.columnn = zeros(nmec,2);
 if options.consider_rigid_zone
   % 梁外形
-  sdimgm = secdim(idmg2sg,1:4);
+  sdimgm = secdim(idsg2s(idmg2sg), 1:4);
   gdir = member.girder.idir;      % 梁方向
   % 柱剛域
   [lr.columnx, lr.columny] = calc_rigid_zone_column( ...

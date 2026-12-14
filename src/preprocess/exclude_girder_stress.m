@@ -15,12 +15,14 @@ function girder_rank = exclude_girder_stress(com)
 %   備考:
 %     - 断面を固定する場合は、入力の設計変数ブロックでF宣言する
 %       （検定除外からの固定連動は行わない）。
+%     - 断面性能を直接入力した梁にはFDを与えず、種別を未設定とする。
 %     - 関連関数: set_exclusion_girder_stress_block
 
 % 検定除外断面の処理（幅厚比の除外 -> ランクFD）
 girder_rank = com.section.girder.rank;
 is_girder_stress = com.exclusion.is_section_girder_allowable_stress;
-girder_rank(~is_girder_stress) = PRM.MEMBER_RANK_FD;
+girder_rank(~is_girder_stress & ...
+  com.section.girder.type ~= PRM.SECPROP_DIRECT) = PRM.MEMBER_RANK_FD;
 
 return
 end

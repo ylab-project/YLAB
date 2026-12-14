@@ -14,13 +14,14 @@ function column_rank = exclude_column_stress(com)
 %
 %   備考:
 %     - RC柱（RCRS断面）は set_exclusion_column_stress_block で
-%       自動的に検定対象外となる。梁側にこの自動除外はない。
+%       自動的に検定対象外となる。断面性能を指定した柱は種別0とする。
 %     - 関連関数: set_exclusion_column_stress_block
 
 % 検定除外断面の処理（幅厚比の除外 -> ランクFD）
 column_rank = com.section.column.rank;
 is_column_stress = com.exclusion.is_section_column_allowable_stress;
-column_rank(~is_column_stress) = PRM.MEMBER_RANK_FD;
+column_rank(~is_column_stress & ...
+  com.section.column.type ~= PRM.SECPROP_DIRECT) = PRM.MEMBER_RANK_FD;
 
 return
 end

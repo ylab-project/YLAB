@@ -91,8 +91,6 @@ return
     end
 
     idsb = brace.idsecb(ib1);
-    idslist = secdim(is, PRM.MAPPED_SECDIM_SLIST);
-    idsection = secdim(is, PRM.MAPPED_SECDIM_SECTION);
 
     A_ = Am(ib1) * 1e-2;
     uw = Am(ib1) * PRM.RHOS * 1e-3;
@@ -124,14 +122,8 @@ return
         type_name_brace = '';
     end
 
-    sl = secmgr.secList.list{idslist};
-    type_name = normalize_ss7_steel_type_name(sl.type{idsection});
-    if stype_ == PRM.TB
-      dim_sym = sl.label{idsection};
-    else
-      dim_sym = sl.symbol{idsection};
-    end
-    mat_name = material.name{idmat_brc(ib1)};
+    [type_name, dim, mat_name] = format_steel_cost_section(stype_, ...
+      secdim(is, :), secmgr, material, idmat_brc(ib1));
 
     irow = irow + 1;
     body{irow, 1} = nominal_brace.floor_name{inb};
@@ -140,7 +132,7 @@ return
     body{irow, 5} = secb.name{idsb};
     body{irow, 6} = type_name_brace;
     body{irow, 7} = type_name;
-    body{irow, 8} = format_steel_cost_dim(stype_, secdim(is, :), dim_sym);
+    body{irow, 8} = dim;
     body{irow, 9} = sprintf('%.2f', A_);
     body{irow, 10} = mat_name;
     body{irow, 11} = sprintf('%.2f', uw);

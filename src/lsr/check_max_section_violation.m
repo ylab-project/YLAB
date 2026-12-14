@@ -264,14 +264,19 @@ function name = format_section_dimension(is, com, secdim)
 %     name - 主要寸法または登録記号の表示文字列
 
 dim = secdim(is, :);
-% RC固定断面は断面リストを持たず、形状用と荷重剛性用の寸法を保持する。
-if com.section.property.type(is) == PRM.RCRS
-  name = sprintf('RC-%g×%g（荷重剛性用 %g×%g）', dim(1:4));
-  return
+% 固定断面は入力された寸法または断面の種類を表示する。
+stype = com.section.property.type(is);
+switch stype
+  case PRM.RCRS
+    name = sprintf('RC-%g×%g（荷重剛性用 %g×%g）', dim(1:4));
+    return
+  case PRM.SECPROP_DIRECT
+    name = '断面性能';
+    return
 end
 record = com.secmgr.getListRecord(dim);
 symbol = record.symbol{1};
-switch PRM.list_type_of_section_type(com.section.property.type(is))
+switch PRM.list_type_of_section_type(stype)
   case PRM.WFS
     name = sprintf('%s-%g×%g×%g×%g', symbol, dim(1:4));
   case PRM.HSS

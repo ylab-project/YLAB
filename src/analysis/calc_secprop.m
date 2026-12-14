@@ -1,8 +1,9 @@
-function section_property = calc_secprop(secdim, stype, scallop, secmgr)
+function section_property = calc_secprop(secdim, stype, scallop, ...
+  secmgr, section, idsec)
 %calc_secprop - 断面タイプに応じた断面諸量の計算
 %
 %   section_property = calc_secprop(secdim, stype, scallop,
-%   secmgr) は、断面寸法と断面タイプから断面諸量を計算し、
+%   secmgr, section, idsec) は、断面寸法と断面タイプから断面諸量を計算し、
 %   scalar struct-of-arraysとして返す。H形鋼の梁と柱はスカラップを
 %   考慮する。断面諸量は部材局所軸（y・z）で表し、Y方向強軸の
 %   H形鋼柱（CWFSI）は局所y・z軸の対を入れ替えて返す。
@@ -12,6 +13,8 @@ function section_property = calc_secprop(secdim, stype, scallop, secmgr)
 %     stype   - 断面タイプ (スカラーまたは [1×n])
 %     scallop - スカラップサイズ (省略時: 0)
 %     secmgr  - 断面マネージャ (BRB用)
+%     section - 固定断面の入力性能を持つ断面情報（直接入力時）
+%     idsec   - 対象行の全体断面番号（省略時は全断面順）
 %
 %   出力引数:
 %     section_property - 断面諸量のscalar struct-of-arrays
@@ -62,6 +65,19 @@ if any(ih)
   props = calc_prop_hss(secdim(ih,:));
   secprop_values(ih,1:12) = props(:,1:12);
   secprop_values(ih,22:23) = props(:,13:14);  % kappay, kappaz
+end
+
+% 直接入力のせん断面積は形状係数を考慮済みの値。
+ii = find(stype == PRM.SECPROP_DIRECT);
+if ~isempty(ii)
+  if nargin < 6
+    idsec = 1:n;
+  end
+  secprop_values(ii, [1:5 11]) = section.direct(idsec(ii), 1:6);
+  if size(section.direct, 2) >= 8
+    secprop_values(ii, 9:10) = section.direct(idsec(ii), 7:8);
+  end
+  secprop_values(ii, 22:23) = 1;
 end
 
 % RC矩形断面

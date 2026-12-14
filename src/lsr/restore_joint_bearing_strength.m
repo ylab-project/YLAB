@@ -110,7 +110,6 @@ idm2s = member.property.idsec;
 idmeg = nominal_girder.idmeg;
 
 % 共通配列
-stype = secmgr.idsec2stype;
 scallop = options.girder_scallop_size;
 idsec2srep = secmgr.idsec2srep;
 idsrep2sec = secmgr.idsrep2sec;
@@ -121,10 +120,6 @@ xlist = [];
 % 断面計算
 secdim = secmgr.findNearestSection(xvar, options);
 msdim = secdim(idm2s, 1:4);
-sprop = calc_secprop(secdim, stype, scallop, secmgr);
-
-% 部材の諸元
-Zpy = sprop.Zpy(idm2s);
 
 % 材料定数
 [Fs, idmat] = secmgr.extractSectionMaterialF(secdim, matF);
@@ -135,7 +130,7 @@ grade_mem = grade(idm2s);
 
 % 名目梁の代表部材から断面諸量を取得
 idm_ng = girder.idme(idmeg(:, 1));
-Zpyg_ng = Zpy(idm_ng);
+Zpyg_ng = calc_girder_zpy(secdim, idm2s(idm_ng), isjbs, scallop);
 Fg_ng = F(idm_ng);
 grade_ng = grade_mem(idm_ng);
 sdimg_ng = msdim(idm_ng, :);
@@ -204,6 +199,29 @@ return
 
 end
 
+function Zpy = calc_girder_zpy(secdim, idsec, isjbs, scallop)
+%calc_girder_zpy - 仕口の評価対象梁の全塑性断面係数を求める
+%
+%   Zpy = calc_girder_zpy(secdim, idsec, isjbs, scallop) は、代表部材の
+%   断面から強軸の全塑性断面係数を求める。
+%
+%   入力引数:
+%     secdim  - 全断面の寸法 [mm]
+%     idsec   - 名目梁ごとの代表部材の断面番号
+%     isjbs   - 梁の左右端での評価対象 [nng×2]
+%     scallop - スカラップ寸法 [mm]
+%
+%   出力引数:
+%     Zpy - 名目梁ごとの全塑性断面係数 [mm³]。対象外は0
+
+ids = any(isjbs, 2);
+sprop = calc_secprop(secdim(idsec(ids), :), PRM.WFS, scallop);
+Zpy = zeros(size(idsec));
+Zpy(ids) = sprop.Zpy;
+
+return
+end
+
 %----------------------------------------------------------
 function xlist = restore_individual_aij(xvar, member, ...
   matF, matGrade, secmgr, options, isjbs, nominal_girder, ...
@@ -240,11 +258,8 @@ idsec2var_ = secmgr.idsec2var;
 xlist = [];
 
 % 断面計算
-stype = secmgr.idsec2stype;
 secdim = secmgr.findNearestSection(xvar, options);
 msdim = secdim(idm2s, 1:4);
-sprop = calc_secprop(secdim, stype, scallop, secmgr);
-Zpy = sprop.Zpy(idm2s);
 [Fs, idmat] = secmgr.extractSectionMaterialF(secdim, matF);
 F = Fs(idm2s);
 grade = zeros(size(idmat));
@@ -253,7 +268,7 @@ grade_mem = grade(idm2s);
 
 % 名目梁の代表部材から断面諸量を取得
 idm_ng = girder.idme(idmeg(:, 1));
-Zpyg_ng = Zpy(idm_ng);
+Zpyg_ng = calc_girder_zpy(secdim, idm2s(idm_ng), isjbs, scallop);
 Fg_ng = F(idm_ng);
 grade_ng = grade_mem(idm_ng);
 
@@ -263,8 +278,11 @@ Fcol_ = F(col.idme);
 
 % per-column m_num（支配柱の特定用）
 m_num_each = inf(nc, 1);
+Acol = zeros(nc, 1);
 is_hss = member.property.section_type(col.idme) == PRM.HSS;
 if any(is_hss)
+  props = calc_prop_hss(secdim_col(is_hss, :));
+  Acol(is_hss) = props(:, 1);
   D_c = secdim_col(is_hss, 1);
   t_c = secdim_col(is_hss, 2);
   m_num_each(is_hss) = 4.*t_c .* sqrt((D_c - 2.*t_c) .* Fcol_(is_hss));
@@ -372,7 +390,7 @@ for it = 1:n_target
     end
     if m_cur(iend) >= 1 - eps
       col_cands{iend} = sdim_col_cur_end(iend, :);
-      col_area_cands{iend} = sprop.A(isec_col_end(iend));
+      col_area_cands{iend} = Acol(ic_end(iend));
       continue
     end
     sdimlist_col = secmgr.getValidSectionDimensionOfSrep( ...

@@ -28,7 +28,7 @@ function [fval, fdetail, cost] = objective_lsr(secdim, secmgr, ...
 %       呼び出し元は objective_lsr_xvar を使う。
 
 if nargin < 5 || isempty(A)
-  sprop = calc_secprop(secdim, secmgr.idsec2stype, [], secmgr);
+  sprop = calc_secprop(secdim, secmgr.idsec2stype, [], secmgr, section);
   A = sprop.A;
 end
 lm = calc_steel_cost_length(secdim, secmgr, steel_cost, section);
@@ -81,6 +81,7 @@ for i = 1:numel(names)
     % 材料番号は断面リストに属する鋼材だけに設定する。
     ids = secmgr.idsec2stype(idsec) ~= PRM.RCRS & idsub(idsec) > 0;
     part.idmat(ids) = idsec2mat(idsec(ids));
+    ids = ids | secmgr.idsec2stype(idsec) == PRM.SECPROP_DIRECT;
     part.idsec(~ids) = 0;
     part.weight(~ids) = 0;
     cost.(name) = part;

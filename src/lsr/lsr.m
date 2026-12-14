@@ -335,7 +335,7 @@ for iter = start_iter+1:max_iter+1
       end
       xlist_cgsr = restore_cgstrength_ratio(xlist_slr, cgsr_sdlist, ...
         vix, viy, cgsr, idm2n, idmc2m, member.property.idsec, ...
-        mtype, matF, cxl, secmgr, options);
+        mtype, matF, cxl, secmgr, options, com.section);
 
       % % --- 確認用 ---
       % fval_ = objfun(xlist_cgsr);

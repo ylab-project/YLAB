@@ -63,8 +63,6 @@ for i = 1:nstory
       is = idsec_gir(ig1);
       stype_ = stype(is);
       idsg = girder.idsecg(ig1);
-      idslist = secdim(is, PRM.MAPPED_SECDIM_SLIST);
-      idsection = secdim(is, PRM.MAPPED_SECDIM_SECTION);
       A_ = Am(ig1) * 1e-2;
       uw = Am(ig1) * PRM.RHOS * 1e-3;
 
@@ -76,10 +74,8 @@ for i = 1:nstory
         W_t = W_t + cost.girder.weight(ig);
       end
 
-      sl = secmgr.secList.list{idslist};
-      sym = sl.symbol{idsection};
-      type_name = normalize_ss7_steel_type_name(sl.type{idsection});
-      mat_name = material.name{idmat_gir(ig1)};
+      [type_name, dim_str, mat_name] = format_steel_cost_section( ...
+        stype_, secdim(is, :), secmgr, material, idmat_gir(ig1));
 
       irow = irow + 1;
       body{irow, 1} = nmg.story_name{ing};
@@ -88,7 +84,7 @@ for i = 1:nstory
       body{irow, 5} = secg.full_name{idsg};
       body{irow, 6} = '－';
       body{irow, 7} = type_name;
-      body{irow, 8} = format_steel_cost_dim(stype_, secdim(is, :), sym);
+      body{irow, 8} = dim_str;
       body{irow, 9} = sprintf('%.2f', A_);
       body{irow, 10} = mat_name;
       body{irow, 11} = sprintf('%.2f', uw);
@@ -109,8 +105,6 @@ for i = 1:nstory
         is = idsec_gir(ig);
         stype_ = stype(is);
         idsg = girder.idsecg(ig);
-        idslist = secdim(is, PRM.MAPPED_SECDIM_SLIST);
-        idsection = secdim(is, PRM.MAPPED_SECDIM_SECTION);
         A_ = Am(ig) * 1e-2;
         uw = Am(ig) * PRM.RHOS * 1e-3;
         L_ = lm_cost(ig) * 1e-3;
@@ -125,10 +119,8 @@ for i = 1:nstory
           end
         end
 
-        sl = secmgr.secList.list{idslist};
-        sym = sl.symbol{idsection};
-        type_name = normalize_ss7_steel_type_name(sl.type{idsection});
-        mat_name = material.name{idmat_gir(ig)};
+        [type_name, dim_str, mat_name] = format_steel_cost_section( ...
+          stype_, secdim(is, :), secmgr, material, idmat_gir(ig));
 
         irow = irow + 1;
         body{irow, 1} = nmg.story_name{ing};
@@ -137,7 +129,7 @@ for i = 1:nstory
         body{irow, 5} = secg.full_name{idsg};
         body{irow, 6} = '－';
         body{irow, 7} = type_name;
-        body{irow, 8} = format_steel_cost_dim(stype_, secdim(is, :), sym);
+        body{irow, 8} = dim_str;
         body{irow, 9} = sprintf('%.2f', A_);
         body{irow, 10} = mat_name;
         body{irow, 11} = sprintf('%.2f', uw);

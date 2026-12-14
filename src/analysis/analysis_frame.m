@@ -168,7 +168,7 @@ faddnode = com.faddnode;  % (nnode, 6, nlc)
 
 %% 断面諸元
 ids2slist = SectionManager.getSectionListMapping(secdim);
-sprop = calc_secprop(secdim, stype, scallop, secmgr);
+sprop = calc_secprop(secdim, stype, scallop, secmgr, com.section);
 msprop = structfun(@(values) values(idm2s,:), sprop, ...
   'UniformOutput', false);
 [Fs, isSNsec, idsec2mat] = get_section_material_properties(secdim, com);
@@ -209,6 +209,12 @@ for isechb = 1:nsechb
   isec = section.horizontal_brace.idsec(isechb);
   Em(idm2s==isec) = section.horizontal_brace.E(isechb);
 end
+
+% 旧形式の6値入力は材料名を持たないため、炭素鋼の弾性係数を使う。
+ii = stype(idm2s) == PRM.SECPROP_DIRECT & idm2mat == 0;
+Em(ii) = PRM.ES;
+Gm(ii) = PRM.GS;
+prm(ii) = 0.3;
 
 % 引張ブレース
 Em(stype(idm2s) == PRM.TB) = PRM.ES;
@@ -369,9 +375,8 @@ end
 %% 通り心と構造心のズレ（通り心まで端の自重用基準点補正量）
 coord_shift = calc_baseline_coord_shift(baseline, com.span);
 
-[lm_girder_weight, weight_deduct] = ...
-  calc_girder_weight_length(member_girder, com.node, ...
-  member_property.cxl(idmg2m, :), stype_sec, com.section.girder.idsec, ...
+[lm_girder_weight, weight_deduct] = calc_girder_weight_length( ...
+  member, com.node, member_property.cxl(idmg2m, :), section, ...
   secdim, Df_foundation, coord_shift);
 
 %% ブレース座屈長（SS7 3.8.1）
@@ -707,7 +712,10 @@ Cng = calc_modified_Cng(rs, M0, lm, nomgc, idm2mg, is_through_girder, ...
 Cnc = calc_modified_Cnc(rs, com.nominal.column.idmec, idmc2m);
 
 %% 柱梁耐力比算定用の軸力による全塑性曲げモーメント低下率の算定
-[vix, viy] = reduction_rate(mtype, cgsrn, A, Fm, lcdir);
+% 旧形式の直接入力柱は曲げ耐力の計算対象から外す。
+ids = stype(idm2s(idmc2m)) ~= PRM.SECPROP_DIRECT | idm2mat(idmc2m) > 0;
+[vix, viy] = reduction_rate(cgsrn(idmc2m, :), A(idmc2m), ...
+  Fm(idmc2m), ids, lcdir);
 
 %% 応力度計算
 % 検定と帳票で共用する断面性能。材端部と中央部の断面係数の選択と、
@@ -759,38 +767,26 @@ lmem = struct('stiff', lm_stiff, 'buckling', lm_buckling, ...
 end
 
 % -------------------------------------------------------------------------
-function [vix, viy] = reduction_rate(c_g, Ne, A, F, lcdir)
+function [vix, viy] = reduction_rate(Ne, A, F, ids, lcdir)
 %reduction_rate - 軸力による全塑性曲げモーメント低下率の算定
 %
-%   [vix, viy] = reduction_rate(c_g, Ne, A, F, lcdir) は、
+%   [vix, viy] = reduction_rate(Ne, A, F, ids, lcdir) は、
 %   柱梁耐力比算定用に、軸力比 Nr=|N|/(A*F*1.1) に基づき
 %   X方向・Y方向地震時の低下率を柱部材について算定する。
 %   Nr<=0.5 で 1-4*Nr^2/3、Nr>0.5 で 4*(1-Nr)/3 を与える。
 %
 %   入力引数:
-%     c_g - 部材種別フラグ（PRM.COLUMN 等） [nme×1]
-%     Ne - 荷重ケース別軸力 [nme×nlc]
-%     A - 断面積 [nme×1]
-%     F - 基準強度 [nme×1]
+%     Ne - 柱の荷重ケース別軸力 [nmec×nlc]
+%     A, F - 柱の断面積と基準強度 [nmec×1]
+%     ids - 曲げ耐力を計算する柱 [nmec×1]
 %     lcdir - 各荷重ケースの方向コード（PRM.EXP/EXN/EYP/EYN）
 %
 %   出力引数:
 %     vix - X方向低下率 [nmec×2]（正負）
 %     viy - Y方向低下率 [nmec×2]（正負）
 
-% 定数
-nlc = length(lcdir);
-nme = length(c_g);
-nmec = sum(+(c_g==PRM.COLUMN));
-
-% 計算の準備
-
-% 低下率の算定
-vi = zeros(nmec,5);
-% m = 1;
-immm = 1:nme;
-iccc = immm(c_g==PRM.COLUMN);
-for ilc = 1:nlc
+vi = zeros(numel(A), 5);
+for ilc = 1:numel(lcdir)
   switch lcdir(ilc)
     case PRM.EXP
       id = PRM.EXP;
@@ -803,11 +799,11 @@ for ilc = 1:nlc
     otherwise
       continue
   end
-  Nraw = abs(Ne(iccc,id));
-  Nr = Nraw./(A(iccc).*F(iccc)*1.1);
-  innn = Nr<=0.5;
-  vi(innn,id) = 1-4*Nr(innn).^2/3;
-  vi(~innn,id) = 4*(1-Nr(~innn))/3;
+  Nr = abs(Ne(ids, id)) ./ (A(ids) .* F(ids) * 1.1);
+  rate = 4 * (1 - Nr) / 3;
+  low = Nr <= 0.5;
+  rate(low) = 1 - 4 * Nr(low).^2 / 3;
+  vi(ids, id) = rate;
 end
 vix = vi(:,[PRM.EXP PRM.EXN]);
 viy = vi(:,[PRM.EYP PRM.EYN]);
@@ -857,4 +853,3 @@ end
 
 return
 end
-

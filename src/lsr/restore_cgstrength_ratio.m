@@ -1,9 +1,10 @@
 function xlist = restore_cgstrength_ratio(xlist0, secdim0, vix, viy, ...
-  cgsr, idm2n, idmc2m, idm2s, mtype, matF, cxl, secmgr, options)
+  cgsr, idm2n, idmc2m, idm2s, mtype, matF, cxl, secmgr, options, section)
 %restore_cgstrength_ratio - 柱梁耐力比を満たす方向の断面候補を生成する
 %
 %   xlist = restore_cgstrength_ratio(xlist0, secdim0, vix, viy, ...
-%   cgsr, idm2n, idmc2m, idm2s, mtype, matF, cxl, secmgr, options) は、
+%   cgsr, idm2n, idmc2m, idm2s, mtype, matF, cxl, secmgr, options,
+%   section) は、
 %   柱梁耐力比を満たす方向の断面候補を生成する。
 %
 %   入力引数:
@@ -20,6 +21,7 @@ function xlist = restore_cgstrength_ratio(xlist0, secdim0, vix, viy, ...
 %     cxl - 部材の材軸方向余弦
 %     secmgr - 断面リストと設計変数の対応管理
 %     options - 解析・探索・出力のオプション
+%     section - 直接入力断面の性能を持つ断面情報
 %
 %   出力引数:
 %     xlist - 候補の設計変数配列
@@ -38,13 +40,13 @@ if do_parallel
   parfor id=1:nlist0
     xcell{id} = restore_individual(xlist0(id,:), secdim0(:,:,id), ...
       vix, viy, cgsr, idm2n, idmc2m, idm2s, mtype, matF, cxl, ...
-      secmgr, options);
+      secmgr, options, section);
   end
 else
   for id=1:nlist0
     xcell{id} = restore_individual(xlist0(id,:), secdim0(:,:,id), ...
       vix, viy, cgsr, idm2n, idmc2m, idm2s, mtype, matF, cxl, ...
-      secmgr, options);
+      secmgr, options, section);
   end
 end
 
@@ -63,11 +65,12 @@ end
 
 %-------------------------------------------------------------------------
 function  xlist = restore_individual(xvar, secdim, vix, viy, ...
-  cgsr, idm2n, idmc2m, idm2s, mtype, matF, cxl, secmgr, options)
+  cgsr, idm2n, idmc2m, idm2s, mtype, matF, cxl, secmgr, options, section)
 %restore_individual - 一評価点の柱梁耐力比から復元候補を生成する
 %
 %   xlist = restore_individual(xvar, secdim, vix, viy, ...
-%   cgsr, idm2n, idmc2m, idm2s, mtype, matF, cxl, secmgr, options) は、
+%   cgsr, idm2n, idmc2m, idm2s, mtype, matF, cxl, secmgr, options,
+%   section) は、
 %   一評価点の柱梁耐力比から復元候補を生成する。
 %
 %   入力引数:
@@ -84,6 +87,7 @@ function  xlist = restore_individual(xvar, secdim, vix, viy, ...
 %     cxl - 部材の材軸方向余弦
 %     secmgr - 断面リストと設計変数の対応管理
 %     options - 解析・探索・出力のオプション
+%     section - 直接入力断面の性能を持つ断面情報
 %
 %   出力引数:
 %     xlist - 候補の設計変数配列
@@ -95,7 +99,8 @@ idn_cgsr = cgsr.idnode;
 vtype = secmgr.idvar2vtype;
 
 % 断面性能の計算
-sprop = calc_secprop(secdim, stype, [], secmgr);
+% 固定断面には入力値を、候補断面には候補寸法の性能を使う。
+sprop = calc_secprop(secdim, stype, [], secmgr, section);
 Zpym = sprop.Zpy(idm2s);
 Zpzm = sprop.Zpz(idm2s);
 
@@ -248,6 +253,9 @@ function xup = enumerate_cgsr_column_up(xvar, idvar, vtype, ...
 %     xup - 柱アップ候補 [0 or 1 x nvar]
 
 xup = [];
+if idvar == 0
+  return
+end
 switch vtype(idvar)
   case PRM.HSS_D
     [~, xup, ~] = secmgr.enumerateNeighborD(xvar, idvar, options);
@@ -278,6 +286,9 @@ function xdw = enumerate_cgsr_girder_down(xvar, idvar, vtype, ...
 %     xdw - 梁ダウン候補 [0 or 1 x nvar]
 
 xdw = [];
+if idvar == 0
+  return
+end
 switch vtype(idvar)
   case PRM.WFS_H
     [~, ~, xdw] = secmgr.enumerateNeighborH(xvar, idvar, options);

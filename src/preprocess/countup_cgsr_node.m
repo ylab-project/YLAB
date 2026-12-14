@@ -31,8 +31,14 @@ idmeg2m = com.member.girder.idme;
   nme, idmeg2m, com.member.girder.isxdir, com.member.girder.isydir);
 is_both_pin_member = expand_both_pin_nominal_girder(com, nme);
 
-% RC柱判定用
+% 旧形式の直接入力には材料と塑性断面係数が指定されていない。
 section_type = com.member.property.section_type;
+is_direct = section_type == PRM.SECPROP_DIRECT;
+is_missing = is_direct;
+if any(is_direct)
+  idsec = com.member.property.idsec(is_direct);
+  is_missing(is_direct) = com.section.property.idmaterial(idsec) == 0;
+end
 
 % 屋根面相当節点の方向別除外
 is_roof = false(nnode, 2);
@@ -88,7 +94,13 @@ for icg = 1:ncgsr
   if (isempty(idmofxdir)&&isempty(idmofydir)) || nmofc < 1
     continue
   end
-  target_dir = [~isempty(idmofxdir) ~isempty(idmofydir)];
+  % 接続柱がすべて直接入力の節点はSS7の検討対象に含まれない。
+  % それ以外では、接続柱と各方向の梁の耐力が揃う方向を扱う。
+  if all(is_direct(idmofc)) || any(is_missing(idmofc))
+    continue
+  end
+  target_dir = [~isempty(idmofxdir) ~isempty(idmofydir)] & ...
+    ~[any(is_missing(idmofxdir)) any(is_missing(idmofydir))];
   target_dir = target_dir & ~is_roof(in,:);
   if ~any(target_dir)
     continue

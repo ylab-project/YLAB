@@ -87,7 +87,6 @@ idm2mwfs = zeros(1,nme);
 idm2mwfs(mstype==PRM.WFS) = 1:nmwfs;
 
 % 共通配列
-stype = secmgr.idsec2stype;
 scallop = options.girder_scallop_size;
 idsec2srep = secmgr.idsec2srep;
 idsrep2sec = secmgr.idsrep2sec;
@@ -98,23 +97,19 @@ xlist = [];
 % 断面計算
 secdim = secmgr.findNearestSection(xvar, options);
 msdim = secdim(idm2s,1:4);
-sprop = calc_secprop(secdim, stype, scallop, secmgr);
-
-% 部材の諸元
-A = sprop.A(idm2s);
-Iz = sprop.Iz(idm2s);
-Zy = sprop.Zy(idm2s);
-Zpy = sprop.Zpy(idm2s);
+% 横補剛を検討するH形鋼梁の断面性能を部材順に求める。
+ids = idm2s(idmwfs2m);
+sprop = calc_secprop(secdim(ids, :), PRM.WFS, scallop);
 
 % 材料定数
 Fs = secmgr.extractSectionMaterialF(secdim, matF);
 F = Fs(idm2s);
 
 % 梁部材の諸元
-Ag = A(idmwfs2m);
-Izg = Iz(idmwfs2m);
-Zyg = Zy(idmwfs2m);
-Zpyg = Zpy(idmwfs2m);
+Ag = sprop.A;
+Izg = sprop.Iz;
+Zyg = sprop.Zy;
+Zpyg = sprop.Zpy;
 Fg = F(idmwfs2m);
 
 % 細長比制約の計算

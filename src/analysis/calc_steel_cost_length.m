@@ -45,7 +45,7 @@ face_x = reshape(Dc(g.idsec_face + 1, 1), size(g.idsec_face));
 face_y = reshape(Dc(g.idsec_face + 1, 2), size(g.idsec_face));
 face_x(g.is_foundation) = Df(g.idsec_face(g.is_foundation) + 1);
 face_y(g.is_foundation) = face_x(g.is_foundation);
-deduct = calc_girder_face_deduct(face_x, face_y, g.cxl);
+deduct = calc_girder_face_deduct(face_x, face_y, g.cxl, g.angle);
 lm.girder = g.lm - sum(deduct, 2);
 
 b = steel_cost.brace;

@@ -113,8 +113,8 @@ for icr = 1:ncr
   for ist = nstory:-1:1
     csbody{nstory-ist+1,1} = story.floor_name{ist};
     for ic=1:nc
-      % 鉄骨柱（角形鋼管・円形鋼管・H形鋼）だけを書く。RC柱は対象外
-      if cstype(ic)==PRM.RCRS
+      % 柱は断面リストに登録された断面だけを掲載する。
+      if secc.id_section_list(ic) == 0
         continue
       end
       if secc.idstory(ic)==ist && istarget(ic)
@@ -164,4 +164,3 @@ return
     return
   end
 end
-

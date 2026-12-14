@@ -52,6 +52,9 @@ idnm2y = column.idy(nominal_column.idmec(:,1),1);
 idnm2z = column.idz(nominal_column.idmec(:,1),1);
 idnm2story = column.idstory(nominal_column.idmec(:,1),1);
 idnm2mc = nominal_column.idmec;
+% 断面性能を指定した柱も、解析で求めた座屈長さを掲載する。
+istarget = nominal_column.is_allowable_stress(:) | ...
+  secc.type(column.idsecc(idnm2mc(:, 1))) == PRM.SECPROP_DIRECT;
 idmc2m = column.idme;
 
 % --- 柱座屈長さ表 ---
@@ -72,10 +75,8 @@ for i = 1:nstory
   for iy = 1:nbly
     for ix = 1:nblx
       for iz = 1:nblz
-        % SS7互換: 断面算定対象外の柱（RC柱等）は選択から除外
         inc = find(idnm2story==ist & idnm2x(:,1)==ix ...
-          & idnm2y(:,1)==iy & idnm2z(:,1)==iz ...
-          & nominal_column.is_allowable_stress(:));
+          & idnm2y(:,1)==iy & idnm2z(:,1)==iz & istarget);
         if isempty(inc)
           continue
         end

@@ -83,15 +83,10 @@ for i = 1:nfl
           is = idsec_col(ic_bottom);
           stype_ = stype(is);
           idsc = column.idsecc(ic_bottom);
-          idslist = secdim(is, PRM.MAPPED_SECDIM_SLIST);
-          idsection = secdim(is, PRM.MAPPED_SECDIM_SECTION);
           A_ = Am(ic_bottom) * 1e-2;
           uw = Am(ic_bottom) * PRM.RHOS * 1e-3;
-          sym = secmgr.secList.list{idslist}.symbol{idsection};
-          dim_str = format_steel_cost_dim(stype_, secdim(is, :), sym);
-          type_name = normalize_ss7_steel_type_name( ...
-            secmgr.secList.list{idslist}.type{idsection});
-          mat_name = material.name{idmat_col(ic_bottom)};
+          [type_name, dim_str, mat_name] = format_steel_cost_section( ...
+            stype_, secdim(is, :), secmgr, material, idmat_col(ic_bottom));
 
           % 仕口部(柱脚)の出力判定: chain 最下階の柱脚
           % 下階に柱がある場合、柱脚仕口は下階柱の柱頭で計上される

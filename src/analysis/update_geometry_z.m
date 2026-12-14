@@ -34,11 +34,8 @@ stype = section.property.type;
 mglevel = member.girder.level;
 
 % ID変換
-idsg2s = section.girder.idsec;
-idm2s = member.property.idsec;
 idmg2st = member.girder.idstory;
-idmg2sg = member.girder.idsecg;
-idmg2m = member.girder.idme;
+idmg2s = section.girder.idsec(member.girder.idsecg);
 idmg2type = member.girder.type;
 
 % 梁のレベル調整
@@ -63,8 +60,7 @@ member_girder_level = mglevel;
 % 構造階高の更新
 if options.do_autoupdate_floor_height
   [floor.height, stdh] = calc_floor_height(secdim, story, floor, ...
-    idmg2st, idmg2sg, idsg2s, idm2s, idmg2m, stype, mglevel, ...
-    idmg2type);
+    idmg2st, idmg2s, stype, mglevel, idmg2type);
   story.delta_height = stdh;
 else
   stdh = story.girder_level;

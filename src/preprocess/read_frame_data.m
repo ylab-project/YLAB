@@ -122,7 +122,7 @@ if ~isempty(idsub)
   if isempty(idm)
     idm = com.nma + 1;
     com.material = [com.material; table(idm, {TB_DEFAULT_MATERIAL}, ...
-      205000, 0.3, 79400, 235.0, true, PRM.GRADE_SN, ...
+      PRM.ES, 0.3, PRM.GS, 235.0, true, PRM.GRADE_SN, ...
       'VariableNames', com.material.Properties.VariableNames)];
     com.nma = idm;
   end
@@ -230,7 +230,6 @@ com.node = node;
 design.variable = variable;
 com.design = design;
 com.nvar = max((variable.idvar));
-section.girder = section_girder;
 
 %% S断面(柱)
 [section_column, variable] = set_section_column_block(dbc, com, options);
@@ -239,7 +238,6 @@ variable = variable(1:nvrows,:);
 design.variable = variable;
 com.design = design;
 com.nvar = max((variable.idvar));
-section.column = section_column;
 
 %% RC断面(梁)
 section_girder.j = nan(height(section_girder), 1);
@@ -248,14 +246,19 @@ section_rc_girder = set_section_rc_girder_block(dbc, com);
 if ~isempty(section_rc_girder)
   section_girder = [section_girder; section_rc_girder];
 end
-section.girder = section_girder;
 
 %% RC断面(柱)
 section_rc_column = set_section_column_rc_block(dbc, com);
 if ~isempty(section_rc_column)
   section_column = [section_column; section_rc_column];
-  section.column = section_column;
 end
+% 配置で使う梁・柱の断面表に固定断面を加える。
+[section_girder, direct_girder] = set_section_direct_block( ...
+  dbc, com, section_girder, PRM.GIRDER);
+[section_column, direct_column] = set_section_direct_block( ...
+  dbc, com, section_column, PRM.COLUMN);
+section.girder = section_girder;
+section.column = section_column;
 validate_section_identity(section_column, '柱断面');
 validate_section_identity(section_girder, '梁断面');
 com.section = section;
@@ -314,6 +317,11 @@ section_girder.idsec = idsecg2sec;
 section_brace.idsec = idsecb2sec;
 section_horizontal_brace.idsec = idsechb2sec;
 section.property = section_property;
+section.direct = zeros(com.nsec, 8);
+section.direct(idsecg2sec(section_girder.type == PRM.SECPROP_DIRECT), ...
+  :) = direct_girder;
+section.direct(idsecc2sec(section_column.type == PRM.SECPROP_DIRECT), ...
+  :) = direct_column;
 section.column = section_column;
 section.girder = section_girder;
 section.brace = section_brace;
@@ -793,7 +801,7 @@ function G = calc_shear_modulus(E, pr)
 %     それ以外は G = E/(2(1+pr)) で算出する。
 
 if pr == 0.3
-  G = 79400;
+  G = PRM.GS;
 else
   G = E/(2*(1+pr));
 end
@@ -2514,9 +2522,6 @@ function istarget = set_exclusion_girder_stress_block(dbc, com)
 data = dbc.get_data_block('断面算定の省略（梁符号毎）');
 n = size(data,1);
 
-% 共通配列
-nsecg = com.nsecg;
-
 % 層名・通り名・方向
 section_name = cell(n,1);
 TF = cell(n,1);
@@ -2526,7 +2531,7 @@ for i=1:n
 end
 
 % 除外断面の検索
-istarget = true(nsecg,1);
+istarget = com.section.girder.type ~= PRM.SECPROP_DIRECT;
 for i=1:n
   istarget_ = matches(com.section.girder.name, section_name{i});
   if TF{i}=='F'
@@ -2553,14 +2558,9 @@ function istarget = set_exclusion_column_stress_block(dbc, com)
 %   出力引数:
 %     istarget - 検定対象フラグ [nsecc x 1] logical
 
-% 共通配列
-nsecc = com.nsecc;
-
-% デフォルトは全て検定対象
-istarget = true(nsecc,1);
-
-% RC柱（RCRS断面）は自動的に除外
-istarget(com.section.column.type == PRM.RCRS) = false;
+% 断面算定に必要な断面形状を持つ鉄骨柱を対象とする。
+istarget = ~ismember(com.section.column.type, ...
+  [PRM.RCRS PRM.SECPROP_DIRECT]);
 
 % YLABIn.csv「断面算定の省略（柱符号毎）」による手動除外
 data = dbc.get_data_block('断面算定の省略（柱符号毎）');

@@ -60,7 +60,7 @@ for ixy = 1:nxy
     % 除外柱・RC柱を含むペアと断面種別が異なるペアは対象外
     if is_excluded(mc1) || is_excluded(mc2) ...
         || column_type(mc1) ~= column_type(mc2) ...
-        || column_type(mc1) == PRM.RCRS
+        || ismember(column_type(mc1), [PRM.RCRS PRM.SECPROP_DIRECT])
       continue
     end
 

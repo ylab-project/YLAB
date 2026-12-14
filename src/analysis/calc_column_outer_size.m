@@ -9,7 +9,8 @@ function outer_size = calc_column_outer_size(secdim, stype, rc_size_column)
 %   （フェイス位置と座屈長の柱面控除は第1列の断面寸法、自重・積算用の
 %   柱面控除は第3列の荷重剛性用寸法）ため、指定された列の寸法を両方向に
 %   用いる。
-%   柱以外（梁、ブレース）は0を返す。
+%   断面性能で指定した柱は回転前のせい・幅をそのまま用いる。
+%   全断面を渡す場合、呼び出し元は柱の断面番号で結果を参照する。
 %
 %   入力引数:
 %     secdim         - 断面寸法配列 [n×ncol]
@@ -22,8 +23,9 @@ function outer_size = calc_column_outer_size(secdim, stype, rc_size_column)
 stype = stype(:);
 outer_size = zeros(numel(stype), 2);
 
-is_h = stype == PRM.CWFS;
-outer_size(is_h, :) = secdim(is_h, [1 2]);
+% 断面性能で指定した柱は、回転前のせいと幅をH形鋼柱と同じ順に読む。
+ids = stype == PRM.CWFS | (stype == PRM.SECPROP_DIRECT & secdim(:,2) > 0);
+outer_size(ids, :) = secdim(ids, 1:2);
 is_i = stype == PRM.CWFSI;
 outer_size(is_i, :) = secdim(is_i, [2 1]);
 is_tube = stype == PRM.HSS | stype == PRM.HSR;

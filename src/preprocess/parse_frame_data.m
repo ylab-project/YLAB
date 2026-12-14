@@ -38,9 +38,8 @@ com.member.column_input = struct('idnode1', mc.idnode1, ...
 % 設計変数と代表断面は入力定義から一度だけ生成する。
 [com.design.idsec, com.design.variable.type, ...
   com.design.variable.idpvar] = set_idvar_to_design(com);
-com.section.representative = countup_srep(com);
-[com.design.variable.idsrep, com.section.property.idsrep] = ...
-  find_idvar2srep(com);
+[com.section.representative, com.section.property.idsrep, ...
+  com.design.variable.idsrep] = countup_srep(com);
 com.ns6 = 6 * com.nsup;
 
 %% 初期の接続と断面の確定
@@ -246,84 +245,34 @@ return
 end
 
 
-function  section_representative = countup_srep(com)
-%countup_srep - 変数・指定寸法・リストが同一の断面を集約する
+function [representative, idsec2srep, idvar2srep] = countup_srep(com)
+%countup_srep - 断面と設計変数を代表断面に対応付ける
 %
-%   section_representative = countup_srep(com) は、各組合せの最初の
-%   断面を代表として、断面番号・種別・変数・指定寸法を返す。
-%
-%   入力引数:
-%     com - 統一断面情報を持つ共通データ
-%
-%   出力引数:
-%     section_representative - 代表断面の情報を持つテーブル
-
-
-% 共通定数
-% nsec = com.nsec;
-% nvar = com.nvar;
-
-% 共通配列
-ids2var = com.section.property.idvar;
-ids2stype = com.section.property.type;
-ids2dim = com.section.property.dimension;
-ids2list = com.section.property.id_section_list;
-
-% 代表断面の抜き出し
-[~, idsrep2sec, ~] = unique([ids2var ids2dim ids2list], 'rows', 'stable');
-% nsrep = length(idsrep);
-
-% 代表断面番号 -> 変数番号
-idsrep2var = ids2var(idsrep2sec,:);
-
-% 代表断面番号 -> 断面タイプ
-idsrep2stype = ids2stype(idsrep2sec);
-% idsrep2hss = zeros(nsrep,1);
-% idsrep2hss(idsrep2stype==PRM.HSS) = 1:
-% idsrep2wfs = zeros(nsrep,1);
-
-% 代表断面番号 -> 指定寸法
-ids2dim = ids2dim(idsrep2sec,:);
-
-section_representative = table(idsrep2sec, idsrep2stype, idsrep2var, ...
-  ids2dim, 'VariableNames', {'idsec', 'section_type', 'idvar', ...
-  'dimension'});
-return
-end
-
-
-function  [idvar2srep, idsec2srep, idsrep2sec] = find_idvar2srep(com)
-%find_idvar2srep - 設計変数・断面・代表断面の対応を求める
-%
-%   [idvar2srep, idsec2srep, idsrep2sec] = find_idvar2srep(com) は、
-%   変数・指定寸法・リストの組合せで断面を集約し、相互の番号を返す。
+%   [representative, idsec2srep, idvar2srep] = countup_srep(com) は、
+%   同じ設計変数・寸法・断面リストの断面をまとめる。
+%   直接入力の断面は入力性能も照合する。
 %
 %   入力引数:
-%     com - 統一断面情報と設計変数数を持つ共通データ
+%     com - 断面表と設計変数数を持つ共通データ
 %
 %   出力引数:
+%     representative - 代表断面の情報を持つテーブル
+%     idsec2srep - 各断面の代表断面番号 [nsec×1]
 %     idvar2srep - 各設計変数を使う代表断面番号 {nvar×1}
-%     idsec2srep - 断面から代表断面への番号 [nsec×1]
-%     idsrep2sec - 代表断面から断面への番号 [nsrep×1]
 
-% 共通定数
-nvar = com.nvar;
-
-% 共通配列
-ids2var = com.section.property.idvar;
-ids2dim = com.section.property.dimension;
-ids2list = com.section.property.id_section_list;
-
-% 代表断面の抜き出し
-[idsrep, idsrep2sec, idsec2srep] = unique([ids2var ids2dim, ids2list], ...
-  'rows', 'stable');
-
-% 変数番号 -> 代表断面番号の変換
-idvar2srep = cell(length(nvar),1);
-idsrep_ = idsrep(:,1:4);
-for iv=1:nvar
-  istarget = any(idsrep_==iv,2);
-  idvar2srep{iv,1} = find(istarget)';
+sec = com.section.property;
+keys = [sec.idvar sec.dimension sec.id_section_list];
+if any(sec.type == PRM.SECPROP_DIRECT)
+  ids = sec.type == PRM.SECPROP_DIRECT;
+  keys = [keys ids sec.idmaterial .* ids com.section.direct];
+end
+[~, idsec, idsec2srep] = unique(keys, 'rows', 'stable');
+representative = table(idsec, sec.type(idsec), sec.idvar(idsec, :), ...
+  sec.dimension(idsec, :), 'VariableNames', {'idsec', 'section_type', ...
+  'idvar', 'dimension'});
+idvar2srep = cell(com.nvar, 1);
+for iv = 1:com.nvar
+  idvar2srep{iv} = find(any(representative.idvar == iv, 2))';
 end
 
 return

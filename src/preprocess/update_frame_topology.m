@@ -110,10 +110,9 @@ nominal_brace.idnominal = idnominal_brace;
 com.nominal.brace = nominal_brace;
 com.member.property.idnominal = idnominal;
 
-%% 柱面番号の数え上げ
-[idmeg2secl, idmeg2secr]  = countup_girder_to_column_face(com);
-com.member.girder.idsec_facel = idmeg2secl;
-com.member.girder.idsec_facer = idmeg2secr;
+%% 梁端の接続柱
+[com.member.girder.idmec1, com.member.girder.idmec2] = ...
+  countup_girder_to_column_face(com);
 
 %% 梁面番号の数え上げ
 [idmec2seg1x, idmec2seg1y, idmec2seg2x, idmec2seg2y, ...

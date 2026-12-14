@@ -13,7 +13,7 @@ function data = create_girder_height_smooth_data(com)
 %     data - 梁せい平滑化の固定データ（idvarH, Dmat）
 
 section = com.section.girder;
-is_steel = section.type ~= PRM.RCRS;
+is_steel = section.type == PRM.WFS;
 idsecg_steel = find(is_steel);
 [symbol_names, ~, isymbol_steel] = unique(section.name(is_steel), ...
   'stable');

@@ -89,7 +89,7 @@ idme2ig = zeros(nme, 1);
 idme2ig(mtype==PRM.GIRDER) = 1:sum(mtype==PRM.GIRDER);
 
 % 断面種別による部材のマスク。柱と梁はRC矩形断面以外がS造
-% （角形鋼管・円形鋼管・H形鋼の柱とH形鋼の梁）
+% （断面性能で指定した柱・梁を含む）
 is_rc_member = stype==PRM.RCRS;
 is_s_column = mtype==PRM.COLUMN & ~is_rc_member;
 is_s_girder = mtype==PRM.GIRDER & ~is_rc_member;
@@ -151,17 +151,19 @@ if options.consider_finishing_material
   sg = msdim(is_s_girder,1:2);
   wf(is_s_girder) = (sg(:,1)*2+sg(:,2)) ...
     *options.finishing_material_s_girder;
-  % S柱(四面仕上): 仕上の周長は、角形鋼管がコーナー半径rを考慮した
-  % 実周長（secdim 列1=D, 列2=t, 列3=r）、円形鋼管が円周、H形鋼が
-  % 外接矩形の2(H+B)で向きによらない（計算編 図4.15）
+  % S柱の四面仕上（計算編 図4.15）。角形鋼管はコーナー半径rを
+  % 考慮した実周長（列1=D、列3=r）、円形鋼管は円周を使う。
   peri_sc = zeros(nme,1);
   is_col_hss = is_s_column & stype==PRM.HSS;
   sc = msdim(is_col_hss,1:3);
   peri_sc(is_col_hss) = 4*(sc(:,1) - 2*sc(:,3)) + 2*pi*sc(:,3);
   is_col_hsr = is_s_column & stype==PRM.HSR;
   peri_sc(is_col_hsr) = pi*msdim(is_col_hsr,1);
-  is_col_h = is_s_column & (stype==PRM.CWFS | stype==PRM.CWFSI);
-  peri_sc(is_col_h) = 2*(msdim(is_col_h,1) + msdim(is_col_h,2));
+  % 断面性能柱は鉄骨形状を持たないため、H形鋼柱と同じく
+  % せいと幅から外接矩形の周長を求める。両方が0なら仕上も0。
+  ids = is_s_column & (stype==PRM.CWFS | stype==PRM.CWFSI ...
+    | stype==PRM.SECPROP_DIRECT);
+  peri_sc(ids) = 2*(msdim(ids,1) + msdim(ids,2));
   wf(is_s_column) = peri_sc(is_s_column) ...
     *options.finishing_material_s_column;
   % RC柱(四面仕上): 3列目が荷重剛性用寸法
