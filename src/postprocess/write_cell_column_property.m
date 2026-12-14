@@ -146,8 +146,8 @@ return
     cpbody(irow*2-1:irow*2,5) = {'x'; 'y'};
     cpbody{irow*2-1,6} = Em(idm)*1.d-3;
     cpbody{irow*2-1,7} = sprintf('%.2f', Gm(idm)*1.d-3);
-    cpbody{irow*2-1,8} = sprintf('%.0f', msprop.Iy(idm)*1.d-4);
-    cpbody{irow*2,8} = sprintf('%.0f', msprop.Iz(idm)*1.d-4);
+    cpbody{irow*2-1,8} = fmt_inertia_cm4(msprop.Iy(idm));
+    cpbody{irow*2,8} = fmt_inertia_cm4(msprop.Iz(idm));
     cpbody{irow*2-1,9} = sprintf('%.3f', cphiI(ic,1));
     cpbody{irow*2,9} = sprintf('%.3f', cphiI(ic,2));
     cpbody{irow*2-1,10} = sprintf('%.0f', Iy(idm)*1.d-4);

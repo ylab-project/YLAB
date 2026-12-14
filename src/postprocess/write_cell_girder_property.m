@@ -115,7 +115,7 @@ return
     idsec_ = girder.idsecg(ig_);
     gpbody{irow_*2-1,5} = secg.full_name{idsec_};
     gpbody{irow_*2-1,6} = sprintf('%.1f', Em(idm_)*1.d-3);
-    gpbody{irow_*2-1,7} = fmt_adaptive(msprop.Iy(idm_)*1.d-4);
+    gpbody{irow_*2-1,7} = fmt_inertia_cm4(msprop.Iy(idm_));
     gpbody{irow_*2-1,8} = sprintf('%.3f', gphiI(ig_));
     gpbody{irow_*2-1,9} = fmt_adaptive(Iy(idm_)*1.d-4);
     gpbody{irow_*2-1,10} = fmt_adaptive(msprop.Asy(idm_)*1.d-2);
