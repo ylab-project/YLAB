@@ -146,9 +146,9 @@ return
       end
       % せん断: 左端(17), 右端(23)
       Qi_ = dfn(inm, 3, ilc) * 1e-3;
-      rows{irow, 17} = sprintf('%.1f', Qi_);
+      rows{irow, 17} = fmt_ceil_abs(Qi_, 1);
       Qj_ = dfn(inm, 9, ilc) * 1e-3;
-      rows{irow, 23} = sprintf('%.1f', Qj_);
+      rows{irow, 23} = fmt_ceil_abs(Qj_, 1);
       % 軸力: 左端(24), 右端(26)
       Ni_ = -dfn(inm, 1, ilc) * 1e-3;
       Nj_ = -dfn(inm, 7, ilc) * 1e-3;

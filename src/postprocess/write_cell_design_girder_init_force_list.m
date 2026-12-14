@@ -111,8 +111,8 @@ return
       rows{irow, 12} = sprintf('%.2f', -Mcn0_all(inm, ilc) * 1e-6);
       rows{irow, 16} = sprintf('%.2f', dfn0_all(inm, 11, ilc) * 1e-6);
       % せん断: 左端(17), 右端(24)
-      rows{irow, 17} = sprintf('%.2f', dfn0_all(inm, 3, ilc) * 1e-3);
-      rows{irow, 24} = sprintf('%.2f', dfn0_all(inm, 9, ilc) * 1e-3);
+      rows{irow, 17} = fmt_ceil_abs(dfn0_all(inm, 3, ilc) * 1e-3, 2);
+      rows{irow, 24} = fmt_ceil_abs(dfn0_all(inm, 9, ilc) * 1e-3, 2);
       % 1 名目梁 = nlc 物理行/論理ブロック。最終ケース以外は CONT_MARKER
       if ilc < nlc
         rows{irow, end} = PRM.CONT_MARKER;

@@ -1,16 +1,16 @@
-function [dfn0, nominal] = apply_element_load_position_stress( ...
-  dfn0, element, df0, nominal_girder, idmg2m, lm, lf, lcdir, ...
-  is_rc_girder)
-%apply_element_load_position_stress - 梁の断面算定位置へ直接値を反映する
+function [dfn0, nominal, end_member, face] = ...
+  apply_element_load_position_stress(dfn0, element, df0, ...
+  nominal_girder, idmg2m, lm, lf, lcdir, is_rc_girder)
+%apply_element_load_position_stress - 梁の断面算定位置に要素応力を反映する
 %
-%   [dfn0, nominal] = apply_element_load_position_stress(dfn0,
-%   element, df0, nominal_girder, idmg2m, lm, lf, lcdir,
-%   is_rc_girder) は、芯間位置の
-%   直接入力値を名目梁へ対応付ける。曲げモーメントは内法1/4・3/4
-%   位置で評価し、長期端部は節点位置の値を維持する。せん断力は
+%   [dfn0, nominal, end_member, face] = apply_element_load_position_stress(
+%   dfn0, element, df0, nominal_girder, idmg2m, lm, lf, lcdir,
+%   is_rc_girder) は、芯間1/4・3/4位置の要素応力を名目梁へ対応付ける。
+%   曲げモーメントは内法1/4・3/4位置で評価し、長期端部には節点位置の
+%   値を用いる。せん断力は
 %   RC梁では内法1/4・3/4位置を含む要素、その他の梁では端部要素の
-%   値を組合せ前のまま保持する。位置入力のない解析ケースでは
-%   同要素の補正後Qを用いる。
+%   値を組合せ前のまま保持する。位置Qがない解析ケースでは
+%   同要素の端部Qを用いる。
 %
 %   入力引数:
 %     dfn0            - ケース別名目部材設計応力
@@ -26,14 +26,18 @@ function [dfn0, nominal] = apply_element_load_position_stress( ...
 %   出力引数:
 %     dfn0    - 直接入力値を反映した設計応力
 %     nominal - 名目梁の1/4・3/4位置応力
+%     end_member - 両外端の部材番号 [nng×2]。位置応力がなければ空
+%     face       - 両外端のフェイス長 [nng×2] (mm)。同上
 
 nnm = size(dfn0, 1);
 nlc = size(dfn0, 3);
 nominal.M = nan(nnm, 2, nlc);
 nominal.Q = nan(nnm, 2, nlc);
-% 直接入力が1件も無いモデルでは名目梁の走査を行わない
+% 要素の1/4・3/4位置の応力がなければ名目梁の走査を省く
 if ~any(~isnan(element.M(:, [2, 4], :)), 'all') ...
     && ~any(~isnan(element.Q), 'all')
+  end_member = [];
+  face = [];
   return
 end
 [end_member, face] = get_nominal_girder_end_members( ...

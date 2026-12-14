@@ -1,11 +1,11 @@
-function sw = comp_self_weight(A, Asy, Iy, Em, Gm, lm_weight, ...
-  lm_lower_extension, lm, lrxm, member_property, msdim, slab, cxl, ...
-  cyl, nnode, mejoint, weight_deduct, options, member_column, ...
-  brace_unit_weight, Df_foundation, girder_level, girder_isfg, ...
-  idsup2n, rho_rc_member)
+function [sw, position_q] = comp_self_weight(A, Asy, Iy, Em, Gm, ...
+  lm_weight, lm_lower_extension, lm, lrxm, member_property, msdim, ...
+  slab, cxl, cyl, nnode, mejoint, weight_deduct, options, ...
+  member_column, brace_unit_weight, Df_foundation, girder_level, ...
+  girder_isfg, idsup2n, rho_rc_member)
 %comp_self_weight - 自重による等価節点荷重を計算
 %
-%   sw = comp_self_weight(A, Asy, Iy, Em, Gm, lm_weight, ...
+%   [sw, position_q] = comp_self_weight(A, Asy, Iy, Em, Gm, lm_weight, ...
 %   lm_lower_extension, lm, lrxm, member_property, msdim, slab, cxl, ...
 %   cyl, nnode, mejoint, weight_deduct, options, member_column, ...
 %   brace_unit_weight, Df_foundation, girder_level, girder_isfg, ...
@@ -57,6 +57,8 @@ function sw = comp_self_weight(A, Asy, Iy, Em, Gm, lm_weight, ...
 %          .fw  : ブレースの等価節点荷重 (nnode, 6)
 %          .ar  : 要素座標系の固定端反力
 %          .M0  : 単純梁モーメント
+%     position_q - S梁の自重・仕上荷重による固定端応力のせん断成分 [N]。
+%                  各端から要素長の1/4位置。荷重のない要素はNaN。
 
 mtype = member_property.type;
 idme2j1 = member_property.idnode1;
@@ -120,6 +122,7 @@ A(mtype==PRM.GIRDER) = A_left + A_right;
 
 % 計算の準備
 ar = zeros(nme,12);
+position_q = nan(nme, 2);
 fc = zeros(nnode, 6);
 fg = zeros(nnode, 6);
 fw = zeros(nnode, 6);
@@ -312,6 +315,12 @@ for im = 1:nme
     fvj_local = t * fvj;
     ari = [fvi_local; -cvi]; arj = [fvj_local; cvj];
     ar(im,:) = [ari; arj];
+    if is_s_girder(im) && w3 ~= 0
+      % 断面より端側にある分布荷重を反力から引く。端部集中重量は
+      % 節点に作用するので、梁内のせん断力には含めない。
+      loaded = max(min(L/4 - [a, b], Lb - a), 0);
+      position_q(im, :) = w3 * ([pa, pb] - loaded);
+    end
 
     % 等価節点荷重（全体座標系）
     % 力成分: 全体座標系で直接計算済み（座標変換不要）
