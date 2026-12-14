@@ -84,8 +84,7 @@ function lengths = calc_brb_length(secdim, com, options)
 %     lengths - 各断面を使う鉛直ブレースの最大座屈長さ (mm)
 
 com = update_frame_data(secdim, com, options);
-lm = calc_brace_buckling_length(com.member, com.node, com.section, ...
-  secdim, options);
+lm = calc_brace_buckling_length(com, secdim, options);
 idsec = com.section.brace.idsec(com.member.brace.idsecb);
 lengths = accumarray(idsec, lm, [com.nsec 1], @max, 0);
 

@@ -50,7 +50,8 @@ for inb = 1:nnb
   ibij = nominal_brace.idmeb(inb, :);
   nz = find(ibij > 0);
   ib1 = ibij(nz(1));
-  if brace.type(ib1) == PRM.BRACE_MEMBER_TYPE_X
+  if brace.type(ib1) ~= PRM.BRACE_MEMBER_TYPE_K_UPPER && ...
+      brace.type(ib1) ~= PRM.BRACE_MEMBER_TYPE_K_LOWER
     continue
   end
   for ij = nz
@@ -69,6 +70,11 @@ irow = 0;
 
 for k = 1:nsb
   isb = sort_idx(k);
+  placed = brace.idsecb == isb;
+  if any(placed) && ...
+      all(brace.type(placed) == PRM.BRACE_MEMBER_TYPE_ARBITRARY)
+    continue
+  end
   irow = irow+1;
   asrbbody{irow,1} = sprintf('%s', secb.name{isb});
 
@@ -86,6 +92,8 @@ for k = 1:nsb
     asrbbody{irow,3} = sprintf('%.2f', ceil(bnr_*100)/100);
   end
 end
+
+asrbbody = asrbbody(1:irow, :);
 
 return
 end

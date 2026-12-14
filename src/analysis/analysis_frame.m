@@ -375,8 +375,7 @@ coord_shift = calc_baseline_coord_shift(baseline, com.span);
   secdim, Df_foundation, coord_shift);
 
 %% ブレース座屈長（SS7 3.8.1）
-lm_brace_buckling = calc_brace_buckling_length(member, node, ...
-  com.section, secdim, options);
+lm_brace_buckling = calc_brace_buckling_length(com, secdim, options);
 
 %% 剛性計算用部材長（全部材で節点間距離を使用）
 lm_stiff = lm;
@@ -466,7 +465,7 @@ end
 %% 捩り剛性増減率（ブレース・梁柱で共通利用）
 factor_J = com.member.property.factor_J;
 
-%% ブレース剛性の事前計算（軸剛性はブレース長さ L = 内法）
+%% ブレース剛性の事前計算（軸剛性には解析節点間距離を使う）
 br_stif = precompute_brace_stiffness(A, cxl, cyl, lm_stiff, ...
   Em, JJ, Gm, xr, yr, idn2df, idm2n1, idm2n2, mtype, ...
   stype, idm2s, is_tension, factor_J);

@@ -80,6 +80,13 @@ if nnb > 0
   nb = com.nominal.brace;
   nb_idy = nb.idy(:, 1);
   nb_idx = nb.idx(:, 1);
+  % 任意配置は上端節点が属する加力方向フレームに計上する。
+  arbitrary = nb.type == PRM.BRACE_MEMBER_TYPE_ARBITRARY;
+  if any(arbitrary)
+    in2 = com.member.brace.idnode2(nb.idmeb(arbitrary, 1));
+    nb_idx(arbitrary) = com.node.idx(in2);
+    nb_idy(arbitrary) = com.node.idy(in2);
+  end
 else
   nb_idy = zeros(0, 1);
   nb_idx = zeros(0, 1);

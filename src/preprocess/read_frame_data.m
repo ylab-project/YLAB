@@ -197,7 +197,8 @@ com.span = span;
 com.baseline = baseline;
 
 %% 節点
-[node, isdummy_node] = set_node_block(dbc, com);
+brace_arbitrary = set_brace_arbitrary_block(dbc, com.baseline);
+[node, isdummy_node] = set_node_block(dbc, com, brace_arbitrary);
 com.node = node;
 com.nnode = size(node,1);
 
@@ -358,7 +359,7 @@ member_column = set_member_column_p2_block(dbc, com, isdummy_node);
 member.column = member_column;
 com.member = member;
 [member_brace, baseline, node, member_column, member_girder] = ...
-  set_member_brace_block(dbc, com);
+  set_member_brace_block(dbc, com, brace_arbitrary);
 member.girder = member_girder;
 member.column = member_column;
 member.brace = member_brace;

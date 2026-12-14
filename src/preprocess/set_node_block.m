@@ -1,12 +1,13 @@
-function [node, isdummy_node] = set_node_block(dbc, com)
+function [node, isdummy_node] = set_node_block(dbc, com, brace_arbitrary)
 %set_node_block - 節点配置とダミー節点の区分を読み込む
 %
-%   [node, isdummy_node] = set_node_block(dbc, com) は、
+%   [node, isdummy_node] = set_node_block(dbc, com, brace_arbitrary) は、
 %   節点配置とダミー節点の区分を読み込む。
 %
 %   入力引数:
 %     dbc - 入力データブロックの読込オブジェクト
 %     com - 架構・断面・材料を含む共通データ
+%     brace_arbitrary - 任意配置ブレース両端の通り番号（省略可）
 %
 %   出力引数:
 %     node - 節点の位置と代表節点の対応
@@ -122,6 +123,13 @@ isused = isused | iskeep_node | isused_destination;
 
 %% ダミー層で柱梁がとりつかない節点は削除（保持対象の節点は残す）
 isdummy_node(:,:,story.isdummy) = true;
+% 柱端に任意配置ブレースが取り付くダミー層の節点を保持する。
+if nargin < 3
+  brace_arbitrary = set_brace_arbitrary_block(dbc, baseline);
+end
+id = sub2ind([nblx nbly nblz], brace_arbitrary.idx, ...
+  brace_arbitrary.idy, brace_arbitrary.idz);
+isdummy_node(id) = false;
 isdummy_node = isdummy_node & ~isused_girder & ~iskeep_node ...
   & ~isused_destination;
 isused = isused & ~isdummy_node;

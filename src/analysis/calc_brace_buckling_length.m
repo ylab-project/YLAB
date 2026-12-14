@@ -1,26 +1,26 @@
-function lm_brace_buckling = calc_brace_buckling_length(...
-  member, node, section, secdim, options)
+function lm_brace_buckling = calc_brace_buckling_length(com, secdim, ...
+  options)
 %calc_brace_buckling_length - ブレース座屈長Lを算出
 %
-%   lm_brace_buckling = calc_brace_buckling_length(
-%     member, node, section, secdim, options) は、SS7 3.8.1の
-%   ブレース長さLを算出する。解析用の取り付き位置とは独立して
-%   基礎柱・基礎梁の天端を採用する。RC下端は梁天端を使う。
-%   RC柱（PRM.RCRS）に取り付く端はブレース他端に近い柱面を端点と
+%   lm_brace_buckling = calc_brace_buckling_length(com, secdim, options)
+%   は、SS7 3.8.1のブレース長さLを算出する。任意配置には
+%   通り心間距離を用い、基礎部では指定天端を使う。
+%   通常配置でRC柱に取り付く端はブレース他端に近い柱面を端点と
 %   し、構面方向の柱幅の半分を水平距離から控除する。その他の柱は
 %   SS7 3.8.1のとおり鉄骨心を端点とし、控除しない。
 %   idnode1は下端、idnode2は上端である前提とする。
 %
 %   入力引数:
-%     member  - 接続柱梁と入力柱の端点を持つ部材データ
-%     node    - 節点データ (z, z_standard, type)
-%     section - 断面種別と部材別断面の対応
+%     com     - 通り、節点、接続部材と断面を持つ架構データ
 %     secdim  - 断面寸法 [nsec×ncol] (mm)
 %     options - 基礎柱・基礎梁の天端の選択を持つオプション
 %
 %   出力引数:
 %     lm_brace_buckling - ブレース長さL [nmeb×1] (mm)
 
+member = com.member;
+node = com.node;
+section = com.section;
 member_brace = member.brace;
 member_girder = member.girder;
 stype_sec = section.property.type;
@@ -55,9 +55,28 @@ idnode2 = member_brace.idnode2;
 nmeb = length(member_brace.idme);
 lm_brace_buckling = zeros(nmeb, 1);
 
+if any(member_brace.type == PRM.BRACE_MEMBER_TYPE_ARBITRARY)
+  coord = calc_baseline_coord_std(com.span);
+end
 for ib = 1:nmeb
   in1 = idnode1(ib);
   in2 = idnode2(ib);
+
+  if member_brace.type(ib) == PRM.BRACE_MEMBER_TYPE_ARBITRARY
+    % 任意配置は両端の通り心を結び、最下層では指定天端を使う。
+    ends = [in1, in2];
+    z = com.baseline.z.coord_standard(node.idz(ends));
+    for iend = 1:2
+      ztop = calc_brace_foundation_z(ib, iend, member, node, options);
+      if ~isnan(ztop)
+        z(iend) = ztop;
+      end
+    end
+    dx = coord.x(node.idx(in2)) - coord.x(node.idx(in1));
+    dy = coord.y(node.idy(in2)) - coord.y(node.idy(in1));
+    lm_brace_buckling(ib) = norm([dx, dy, z(2) - z(1)]);
+    continue
+  end
 
   ig1 = selected_girder1(ib);
   ig2 = selected_girder2(ib);
@@ -102,7 +121,7 @@ for ib = 1:nmeb
   end
 
   % 柱端の物理的な高さは解析節点や同スパン梁の有無と分けて求める。
-  ztop = calc_brace_foundation_z(ib, member, node, options);
+  ztop = calc_brace_foundation_z(ib, 1, member, node, options);
   if ~isnan(ztop)
     z1 = ztop;
   end

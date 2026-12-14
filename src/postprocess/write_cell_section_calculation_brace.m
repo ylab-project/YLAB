@@ -34,8 +34,6 @@ lm = result.lm_buckling;
 lkx = result.lkx;
 bnij = result.bnij;
 nstory = com.nstory;
-nblx = com.nblx;
-nbly = com.nbly;
 nnb = com.num.nominal_brace;
 msprop_F = result.msprop.F;
 msprop_material_name = result.msprop.material_name;
@@ -85,79 +83,33 @@ if has_brb
   isb2ibrb(idsb_brb) = 1:nbrb;
 end
 
-% 走査用配列
-ids_story = nominal_brace.idstory;
-idx_nom = nominal_brace.idx;
-idy_nom = nominal_brace.idy;
-idir_nom = nominal_brace.idir;
-
 % 出力バッファ確保
 scbbody = cell(5 * nnb + nstory, ncol);
 irow = 0;
 
-% 階→方向→通りの順で走査
+% 材料の見出しは階ごとに付け直す。
 for ist = nstory:-1:1
   prev_material_ = '';
-
-  % X方向: iy→ix
-  for iy = 1:nbly
-    for ix = 1:nblx
-      inb_list = find(ids_story == ist & idx_nom(:,1) == ix ...
-        & idy_nom(:,1) == iy & idir_nom == PRM.X);
-      for jj = 1:length(inb_list)
-        inb = inb_list(jj);
-        idmeb_row = nominal_brace.idmeb(inb, :);
-        ib1 = idmeb_row(find(idmeb_row > 0, 1));
-        isb_ = brace.idsecb(ib1);
-        idsec_ = idm2s(brace.idme(ib1));
-        stype_ = stype(idsec_);
-        is_tb_ = stype_ == PRM.TB;
-        is_steel_ = is_bsteel(idsec_);
-        is_brb_ = stype_ == PRM.BRB;
-        if ~is_tb_ && ~is_steel_ && ~is_brb_
-          continue
-        end
-        [irow, prev_material_] = write_header_if_needed( ...
-          irow, prev_material_, is_steel_, is_brb_, ib1);
-        if is_tb_
-          output_member_tb(inb, isb_);
-        elseif is_brb_
-          output_member_brb(inb, isb_);
-        else
-          output_member_steel(inb, isb_);
-        end
-      end
+  for inb = find_standard_braces(nominal_brace, ist)'
+    idmeb_row = nominal_brace.idmeb(inb, :);
+    ib1 = idmeb_row(find(idmeb_row > 0, 1));
+    isb_ = brace.idsecb(ib1);
+    idsec_ = idm2s(brace.idme(ib1));
+    stype_ = stype(idsec_);
+    is_tb_ = stype_ == PRM.TB;
+    is_steel_ = is_bsteel(idsec_);
+    is_brb_ = stype_ == PRM.BRB;
+    if ~is_tb_ && ~is_steel_ && ~is_brb_
+      continue
     end
-  end
-
-  % Y方向: ix→iy
-  for ix = 1:nblx
-    for iy = 1:nbly
-      inb_list = find(ids_story == ist & idx_nom(:,1) == ix ...
-        & idy_nom(:,1) == iy & idir_nom == PRM.Y);
-      for jj = 1:length(inb_list)
-        inb = inb_list(jj);
-        idmeb_row = nominal_brace.idmeb(inb, :);
-        ib1 = idmeb_row(find(idmeb_row > 0, 1));
-        isb_ = brace.idsecb(ib1);
-        idsec_ = idm2s(brace.idme(ib1));
-        stype_ = stype(idsec_);
-        is_tb_ = stype_ == PRM.TB;
-        is_steel_ = is_bsteel(idsec_);
-        is_brb_ = stype_ == PRM.BRB;
-        if ~is_tb_ && ~is_steel_ && ~is_brb_
-          continue
-        end
-        [irow, prev_material_] = write_header_if_needed( ...
-          irow, prev_material_, is_steel_, is_brb_, ib1);
-        if is_tb_
-          output_member_tb(inb, isb_);
-        elseif is_brb_
-          output_member_brb(inb, isb_);
-        else
-          output_member_steel(inb, isb_);
-        end
-      end
+    [irow, prev_material_] = write_header_if_needed( ...
+      irow, prev_material_, is_steel_, is_brb_, ib1);
+    if is_tb_
+      output_member_tb(inb, isb_);
+    elseif is_brb_
+      output_member_brb(inb, isb_);
+    else
+      output_member_steel(inb, isb_);
     end
   end
 end

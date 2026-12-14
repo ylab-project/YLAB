@@ -34,8 +34,7 @@ end
 
 % 対象がないモデルでは分割の照合も対応の生成も行わない。
 mb = com.member.brace;
-idb = find(mb.idz(:, 1) == 1 & (mb.type == PRM.BRACE_MEMBER_TYPE_X ...
-  | mb.type == PRM.BRACE_MEMBER_TYPE_K_UPPER));
+[idb, iend] = find(mb.idz == 1);
 if isempty(idb)
   return
 end
@@ -47,7 +46,8 @@ idc = zeros(numel(idb), 1);
 z = nan(nmc, 1);
 for i = 1:numel(idb)
   ib = idb(i);
-  [ztop, ic] = calc_brace_foundation_z(ib, com.member, com.node, options);
+  [ztop, ic] = calc_brace_foundation_z(ib, iend(i), com.member, ...
+    com.node, options);
   if isnan(ztop)
     continue
   end
@@ -85,7 +85,7 @@ if ~isequal(ids, find(mc.type(1:nmc) == PRM.COLUMN_FOR_BRACE_BODY))
       end
     end
   end
-  com = rebuild_column_split(com, ids, idb, idc, z);
+  com = rebuild_column_split(com, ids, idb, iend, idc, z);
 else
   % 節点番号と自由度は維持し、取り付き位置だけを柱軸上で反映する。
   idn = mc.idnode1(ids);
@@ -96,16 +96,17 @@ end
 return
 end
 
-function com = rebuild_column_split(com, ids, idb, idc, z)
+function com = rebuild_column_split(com, ids, idb, iend, idc, z)
 %rebuild_column_split - 入力柱から分割部材と依存する対応を生成する
 %
-%   com = rebuild_column_split(com, ids, idb, idc, z)
+%   com = rebuild_column_split(com, ids, idb, iend, idc, z)
 %   は、分割対象が変わったときにだけ呼び出す。
 %
 %   入力引数:
 %     com     - 更新前の共通データ
 %     ids     - 分割する入力柱番号
 %     idb     - 天端指定の対象ブレース番号
+%     iend    - 対象ブレースの端番号
 %     idc     - 対象ブレースの入力柱番号（0は接続柱なし）
 %     z       - 入力柱ごとの取り付き高さ (mm)
 %
@@ -201,17 +202,17 @@ idnew(com.member.property.type == PRM.BRACE) = com.member.brace.idme;
 idnew(com.member.property.type == PRM.HORIZONTAL_BRACE) = ...
   com.member.horizontal_brace.idme;
 
-% ブレース下端は、分割しない場合も入力柱の元の柱脚へ戻す。
-for i = 1:numel(idb)
-  if idc(i) > 0
-    com.member.brace.idnode1(idb(i)) = mc.idnode1(idc(i));
-  end
-end
+% 分割しない柱への取り付きも含め、両端を新しい柱脚へ戻す。
+i = idc > 0 & iend == 1;
+com.member.brace.idnode1(idb(i)) = mc.idnode1(idc(i));
+i = idc > 0 & iend == 2;
+com.member.brace.idnode2(idb(i)) = mc.idnode1(idc(i));
 mp = mp(idold, :);
 mp.idmec(mc.idme) = (1:com.nmec)';
 mp.idnode1(mc.idme) = mc.idnode1;
 mp.idnode2(mc.idme) = mc.idnode2;
 mp.idnode1(com.member.brace.idme) = com.member.brace.idnode1;
+mp.idnode2(com.member.brace.idme) = com.member.brace.idnode2;
 % 柱脚断面は支持された元の柱脚を持つ要素へ割り当てる。
 idseccb = com.member.property.idseccb(com.member.column.idme(1:nmc));
 for ic = 1:nmc

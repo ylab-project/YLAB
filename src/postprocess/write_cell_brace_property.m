@@ -14,8 +14,6 @@ function [bphead, bpbody] = write_cell_brace_property(com, result)
 
 nb = com.nmeb;
 nstory = com.nstory;
-nblx = com.nblx;
-nbly = com.nbly;
 brace = com.member.brace;
 secb = com.section.brace;
 msprop = result.msprop;
@@ -50,34 +48,12 @@ bphead(3,16) = {'cm2'};
 
 nominal_brace = com.nominal.brace;
 nnb = com.num.nominal_brace;
-ids_story = nominal_brace.idstory;
-idx_nom = nominal_brace.idx;
-idy_nom = nominal_brace.idy;
-idir_nom = nominal_brace.idir;
-
 bpbody = cell(nnb, 20);
 irow = 0;
 
 for ist = nstory:-1:1
-  % X通りブレース（Y方向→X方向の順で走査）
-  for iy = 1:nbly
-    for ix = 1:nblx
-      inb_list = find(ids_story == ist & idx_nom(:,1) == ix ...
-        & idy_nom(:,1) == iy & idir_nom == PRM.X);
-      for inb = inb_list'
-        add_row(inb);
-      end
-    end
-  end
-  % Y通りブレース（X方向→Y方向の順で走査）
-  for ix = 1:nblx
-    for iy = 1:nbly
-      inb_list = find(ids_story == ist & idx_nom(:,1) == ix ...
-        & idy_nom(:,1) == iy & idir_nom == PRM.Y);
-      for inb = inb_list'
-        add_row(inb);
-      end
-    end
+  for inb = find_standard_braces(nominal_brace, ist)'
+    add_row(inb);
   end
 end
 

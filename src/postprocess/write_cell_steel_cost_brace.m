@@ -23,8 +23,6 @@ NCOL = 13;
 
 % 定数・共通配列
 nstory = com.nstory;
-nblx = com.nblx;
-nbly = com.nbly;
 brace = com.member.brace;
 secb = com.section.brace;
 stype = com.section.property.type;
@@ -50,31 +48,9 @@ head(2, 8:NCOL) = {'mm', 'cm2', '', 'kg/m', 'm', 't'};
 body = cell(nnb, NCOL);
 irow = 0;
 
-ids_story = nominal_brace.idstory;
-idx_nom = nominal_brace.idx;
-idy_nom = nominal_brace.idy;
-idir_nom = nominal_brace.idir;
-
 for ist = nstory:-1:1
-  % X通りブレース（Y→X順）
-  for iy = 1:nbly
-    for ix = 1:nblx
-      inb_list = find(ids_story == ist & idx_nom(:,1) == ix ...
-        & idy_nom(:,1) == iy & idir_nom == PRM.X);
-      for inb = inb_list'
-        add_row(inb);
-      end
-    end
-  end
-  % Y通りブレース（X→Y順）
-  for ix = 1:nblx
-    for iy = 1:nbly
-      inb_list = find(ids_story == ist & idx_nom(:,1) == ix ...
-        & idy_nom(:,1) == iy & idir_nom == PRM.Y);
-      for inb = inb_list'
-        add_row(inb);
-      end
-    end
+  for inb = find_standard_braces(nominal_brace, ist)'
+    add_row(inb);
   end
 end
 

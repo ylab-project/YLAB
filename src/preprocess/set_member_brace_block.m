@@ -1,10 +1,10 @@
 function [member_brace, baseline, node, member_column, member_girder] = ...
-  set_member_brace_block(dbc, com)
+  set_member_brace_block(dbc, com, arbitrary)
 %set_member_brace_block - ブレース配置データの読み込みと処理
 %
 %   [member_brace, baseline, node, member_column, ...
 %     member_girder] = ...
-%     set_member_brace_block(dbc, com) は、
+%     set_member_brace_block(dbc, com, arbitrary) は、
 %   鉛直ブレース配置データを読み込み、ブレース部材テーブルを
 %   作成する。K形ブレースの梁分割と
 %   BOTHペアの展開処理も行う。
@@ -12,6 +12,7 @@ function [member_brace, baseline, node, member_column, member_girder] = ...
 %   入力引数:
 %     dbc     - データブロックコントローラ
 %     com     - 共通データ構造体
+%     arbitrary  - 任意配置の両端、断面符号とブロック内行番号
 %
 %   出力引数:
 %     member_brace  - ブレース部材テーブル
@@ -111,17 +112,11 @@ end
 [idx, idy, idz, idir] = find_idxyz_brace(floor_name, ...
   frame_name, coord_name, com.baseline, com.story);
 
-% ダミー層 → 通常層。1行入力でも[n×2]の並びを保つ
-idzn = reshape(com.story.idnominal(idz), size(idz));
-
 % 断面番号の取得
 idsecb = zeros(n,1);
 for i=1:n
   idsecb(i) = find(matches(section_brace.name, section_name{i}));
 end
-
-% 断面タイプの取得
-section_type = section_brace.type(idsecb);
 
 %% 多層ブレース判定（通し=自動）
 nz_max = size(baseline.z, 1);
@@ -139,7 +134,6 @@ for i = 1:n
     end
     idz(i,2) = idz(i,2) + 1;
   end
-  idzn(i,2) = com.story.idnominal(idz(i,2));
 end
 
 % K形ブレース中間節点配列の初期化
@@ -241,13 +235,6 @@ for i=1:n
   end
 end
 
-%% 断面変数配列の取得
-mvar = PRM.MAX_NSVAR;
-idvar = zeros(n,mvar);
-for i=1:n
-  idvar(i,:) = section_brace.idvar(idsecb(i),:);
-end
-
 %% 基礎梁接続フラグの設定
 onfg = false(n, 2);
 for i = 1:n
@@ -271,7 +258,54 @@ for i = 1:n
   end
 end
 
+%% 任意配置は左右に展開せず、指定された両端を1本で結ぶ。
+if ~isempty(arbitrary)
+  label = '任意配置鉛直ブレース配置';
+  in1 = find_idnode_from_idxyz(arbitrary.idx(:,1), arbitrary.idy(:,1), ...
+    arbitrary.idz(:,1), node);
+  in2 = find_idnode_from_idxyz(arbitrary.idx(:,2), arbitrary.idy(:,2), ...
+    arbitrary.idz(:,2), node);
+  [~, isec] = ismember(arbitrary.section_name, section_brace.name);
+  i = find(in1 == 0 | in2 == 0 | isec == 0, 1);
+  if ~isempty(i)
+    dbc.throw_dat_err(label, arbitrary.block_row(i), 'Input', ...
+      'InvalidBraceReference');
+  end
+  % 節点同一化で長さがなくなった線材は認識しない。
+  keep = in1 ~= in2;
+  arbitrary = arbitrary(keep, :);
+  in1 = in1(keep);
+  in2 = in2(keep);
+  nd = height(arbitrary);
+  idsecb = [idsecb; isec(keep)];
+  idnode1 = [idnode1; in1];
+  idnode2 = [idnode2; in2];
+  idx = [idx; arbitrary.idx];
+  idy = [idy; arbitrary.idy];
+  idz = [idz; arbitrary.idz];
+  idir = [idir; arbitrary.idir];
+  % 階名は下端の直上階、同一層の最上層ではその直下階を使う。
+  ist = min(arbitrary.idz(:,1) + 1, height(com.story));
+  idstory = [idstory; ist];
+  floor_name = [floor_name; com.story.floor_name(ist)];
+  frame_name = [frame_name; arbitrary.frame_name];
+  coord_name = [coord_name; arbitrary.coord_name];
+  section_name = [section_name; arbitrary.section_name];
+  brace_type = [brace_type; repmat(PRM.BRACE_MEMBER_TYPE_ARBITRARY, ...
+    nd, 1)];
+  pair = [pair; zeros(nd, 1)];
+  through_floor = [through_floor; zeros(nd, 1)];
+  fg = member_girder.isfg;
+  ends = [member_girder.idnode1(fg); member_girder.idnode2(fg)];
+  onfg = [onfg; ismember([in1, in2], ends)];
+  n = n + nd;
+end
+
 %% ブレース部材テーブルの作成
+% 通しと任意配置の両端が決まってから通常層へ対応付ける。
+idzn = reshape(com.story.idnominal(idz), size(idz));
+section_type = section_brace.type(idsecb);
+idvar = section_brace.idvar(idsecb, :);
 cxl = zeros(n,3);
 cyl = zeros(n,3);
 type = brace_type;
@@ -284,6 +318,21 @@ member_brace = table(floor_name, frame_name, coord_name, ...
 %% BOTHペアの展開処理
 if any(pair == PRM.BRACE_MEMBER_PAIR_BOTH)
   member_brace = expand_brace_pair_both_func(member_brace);
+end
+
+% 端の逆順と通常配置の両方展開を含め、同じ線材の二重登録を検出する。
+if ~isempty(arbitrary)
+  ends = sort([member_brace.idnode1, member_brace.idnode2], 2);
+  other = member_brace.type ~= PRM.BRACE_MEMBER_TYPE_ARBITRARY;
+  ids = find(~other);
+  dup = ismember(ends(ids, :), ends(other, :), 'rows');
+  [~, first] = unique(ends(ids, :), 'rows', 'stable');
+  dup(setdiff(1:numel(ids), first)) = true;
+  i = find(dup, 1);
+  if ~isempty(i)
+    dbc.throw_dat_err(label, arbitrary.block_row(i), 'Input', ...
+      'DuplicateBracePlacement');
+  end
 end
 
 return

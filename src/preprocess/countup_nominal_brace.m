@@ -2,8 +2,8 @@ function [nominal_brace, idnominal_brace] = countup_nominal_brace(com)
 %countup_nominal_brace - 名目ブレースの束ね情報を作成
 %
 %   [nominal_brace, idnominal_brace] = countup_nominal_brace(com) は、
-%   左右のブレースペアを名目ブレースとして束ねる。片側のみの
-%   ブレースも単独の名目ブレースとして扱う。
+%   左右のブレースを1組にまとめる。片側だけの通常配置と任意配置は、
+%   それぞれ1本を名目ブレースとする。
 %
 %   入力引数:
 %     com - 共通データ構造体（member.braceテーブルを含む）
@@ -19,6 +19,7 @@ function [nominal_brace, idnominal_brace] = countup_nominal_brace(com)
 %     - pair 体系の役割分担:
 %         X形: PAIR_L/PAIR_R を使用（片側・両方問わず）
 %         K形: BOTH_L/BOTH_R を使用（片側・両方問わず）
+%         任意配置: pair=0、idpairは自身。idmebとidsubは第1列を使う。
 %     - K下は pair 定数と物理位置が反転する（仕様.md 方針1' 参照）
 
 brace = com.member.brace;
@@ -37,6 +38,12 @@ for ib=1:nb
   used(ib) = true;
   idn = idn+1;
 
+  % 任意配置の第1欄は独立した1本を示す。
+  if brace.type(ib) == PRM.BRACE_MEMBER_TYPE_ARBITRARY
+    idmeb(idn, 1) = ib;
+    idsub(idn, 1) = 1;
+    continue
+  end
   is_k_lower = brace.type(ib) == PRM.BRACE_MEMBER_TYPE_K_LOWER;
 
   % 物理位置（col）を pair と type の組み合わせで決定

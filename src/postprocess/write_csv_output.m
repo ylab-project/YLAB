@@ -241,6 +241,13 @@ for icase = 1:nlc
     loadcase.name{icase}), bflhead, bflbody, true);
 end
 
+%% 任意配置鉛直ブレース応力表
+for icase = 1:nlc
+  [head, body] = write_cell_arbitrary_brace_force_list(com, result, icase);
+  write_table(fout, sprintf('任意配置鉛直ブレース応力表(一次),case=%s', ...
+    loadcase.name{icase}), head, body, true);
+end
+
 %% 水平ブレース応力表
 for icase = 1:nlc
   [hbflhead, hbflbody] = write_cell_horizontal_brace_force_list(...

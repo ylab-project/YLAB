@@ -34,37 +34,10 @@ rows = cell(com.num.nominal_brace*2, size(bflhead,2));
 irow = 0;
 
 nstory = com.nstory;
-nblx = com.nblx;
-nbly = com.nbly;
-
-ids_story = nominal_brace.idstory;
-idx_nom = nominal_brace.idx;
-idy_nom = nominal_brace.idy;
-idir_nom = nominal_brace.idir;
 
 for ist = nstory:-1:1
-  % Y方向 -> X方向の順でX通りブレースを走査
-  idir_current = PRM.X;
-  for iy = 1:nbly
-    for ix = 1:nblx
-      inb_list = find(ids_story==ist & idx_nom(:,1)==ix ...
-        & idy_nom(:,1)==iy & idir_nom==idir_current);
-      for inb = inb_list'
-        add_row(inb);
-      end
-    end
-  end
-
-  % X方向 -> Y方向の順でY通りブレースを走査
-  idir_current = PRM.Y;
-  for ix = 1:nblx
-    for iy = 1:nbly
-      inb_list = find(ids_story==ist & idx_nom(:,1)==ix ...
-        & idy_nom(:,1)==iy & idir_nom==idir_current);
-      for inb = inb_list'
-        add_row(inb);
-      end
-    end
+  for inb = find_standard_braces(nominal_brace, ist)'
+    add_row(inb);
   end
 end
 
