@@ -113,12 +113,9 @@ msdimwfs = msdim(idme2stype==PRM.WFS,:);
 % 階高データ
 column_floor_height = com.member.column.floor_height;
 
-% 梁・柱端部の結合条件の設定
-gjoint = com.member.girder.joint;            % 梁の結合条件
-cjoint = com.member.column.joint;            % 柱の結合条件
-mejoint = PRM.FIX*ones(nme,4);              % 全部材を固定で初期化
-mejoint(idmg2m,:) = gjoint;                  % 梁の結合条件を設定
-mejoint(idmc2m,:) = cjoint;                  % 柱の結合条件を設定
+% 柱座屈長さはX・Y両構面で梁の鉛直面内の結合状態を使う。
+mejoint = PRM.FIX*ones(nme,2);
+mejoint(idmg2m,:) = get_girder_end_joint(com.member.girder);
 isgmirrored = com.member.girder.ismirrored;  % 梁の左右反転フラグ
 
 % 名目ブレースごとの水平力成分Q
@@ -329,8 +326,8 @@ end
 %% 柱梁耐力比制約
 % 帳票出力用に常時計算し、制約への組込みのみオプションに従う
 [concgsr, cgsr] = calc_cgstrength_ratio(Zpy, Zpz, vix, viy, ...
-  idncgsr, idm2n, idmc2m, mtype, Fm, cxl, isxdir_member, ...
-  isydir_member, com.cgsr.istarget);
+  idncgsr, get_cgsr_member_nodes(com.member), idmc2m, mtype, Fm, ...
+  cxl, isxdir_member, isydir_member, com.cgsr.istarget);
 if coptions.consider_joint_strength_ratio
   concgsr = concgsr+coptions.alfa_joint_strength_ratio;
 else

@@ -18,7 +18,7 @@ function [concgsr, cgsr] = calc_cgstrength_ratio(Zpy, Zpz, vix, viy, ...
 %     Zpz        - 局所z軸まわりの塑性断面係数 [nmember×1]
 %     vix, viy   - 柱の方向成分 [nmec×2]
 %     idnode_cgsr- 柱梁耐力比算定対象節点 [ncgsr×1]
-%     idm2n      - 部材の節点番号 [nmember×2]
+%     idm2n      - 部材の節点番号 [nmember×2]（ピンの梁端は0）
 %     idmc2m     - 柱部材インデックス [nmec×1]
 %     mtype      - 部材種別 [nmember×1]
 %     Fm         - 材料のF値 [nmember×1]

@@ -279,23 +279,15 @@ for im = 1:nme
     else
       ry = 0;
     end
-    if joint(1)==PRM.PIN && joint(2)==PRM.PIN
-      % 両端ピン: 可撓部分の固定端モーメントなし
-      ca_fix = 0;
-      cb_fix = 0;
-    elseif joint(1)==PRM.PIN
-      % i端ピン: 剛性比によりi端解放分をj端へ伝達
-      ca_fix = 0;
-      cb_fix = cb + ca*(1-ry)/(2+ry);
-    elseif joint(2)==PRM.PIN
-      % j端ピン: 剛性比によりj端解放分をi端へ伝達
-      ca_fix = ca + cb*(1-ry)/(2+ry);
-      cb_fix = 0;
-    else
-      % 両端固定: SS7 計算編 4.2.10 (1) 一般分布荷重式
-      ca_fix = ca;
-      cb_fix = cb;
-    end
+    % 可撓端の回転剛性と端部ばねの釣合いから材側の回転を消去する。
+    % r は他端への伝達率、u は各端の解放率（剛接0、ピン1）。
+    r = (1-ry)/(2+ry);
+    kb = (4*Em(im)*Iy(im)/Ly)*(1+ry/2)/(1+2*ry);
+    u = kb./(kb+joint(1:2));
+    u(joint(1:2) == PRM.PIN) = 1;
+    den = 1-u(1)*u(2)*r^2;
+    ca_fix = (1-u(1))*(ca+u(2)*r*cb)/den;
+    cb_fix = (1-u(2))*(cb+u(1)*r*ca)/den;
     % 可撓端のせん断力は単純梁反力に固定端モーメント差の補正を加える
     va = ra + (ca_fix - cb_fix)/Lf;
     vb = rb - (ca_fix - cb_fix)/Lf;

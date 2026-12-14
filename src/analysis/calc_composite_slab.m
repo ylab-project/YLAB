@@ -28,7 +28,8 @@ Hd0 = member_girder.deck_height;
 % 自重計算では床種別を区別するので、入力の高さ配列は変更しない。
 Hd0(isnan(Hd0)) = 0;
 stype = member_girder.section_type;
-ispin = all(member_girder.joint==PRM.PIN,2);
+% SS7計算編3.2。鉛直面内の両端がピンの場合は正曲げの値を使う。
+ispin = all(get_girder_end_joint(member_girder) == PRM.PIN, 2);
 ispin = ispin(stype==PRM.WFS);
 
 % 鉄骨梁：増大率の計算
@@ -115,4 +116,3 @@ phiI(isrc) = I./I0_;
 
 return
 end
-

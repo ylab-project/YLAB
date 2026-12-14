@@ -22,14 +22,13 @@ nnode = com.nnode;
 nstory = com.nstory;
 
 % 共通配列
-idm2n = [com.member.property.idnode1 com.member.property.idnode2];
+idm2n = get_cgsr_member_nodes(com.member);
 idm2var = com.member.property.idvar;
 idn2s = com.node.idstory;
 mtype = com.member.property.type;
 idmeg2m = com.member.girder.idme;
 [isxdir_member, isydir_member] = expand_girder_direction_flags( ...
   nme, idmeg2m, com.member.girder.isxdir, com.member.girder.isydir);
-is_both_pin_member = expand_both_pin_nominal_girder(com, nme);
 
 % 旧形式の直接入力には材料と塑性断面係数が指定されていない。
 section_type = com.member.property.section_type;
@@ -72,14 +71,14 @@ for icg = 1:ncgsr
   isconnected = any(idm2n==in,2);
   isxdir = isconnected & isxdir_member & mtype==PRM.GIRDER;
   isydir = isconnected & isydir_member & mtype==PRM.GIRDER;
-  isxdir = isxdir & ~is_both_pin_member;
-  isydir = isydir & ~is_both_pin_member;
   idmofxdir = immm(isxdir);
   idmofydir = immm(isydir);
   idmofc = immm(isconnected&mtype==PRM.COLUMN);
 
   % S材とRC材が混在する節点は除外
-  idmall = immm(isconnected);  % 節点に接続する全部材
+  % 構造種別の混在はピン接合も含めて判定する。
+  idmall = immm(com.member.property.idnode1 == in | ...
+    com.member.property.idnode2 == in);
   if ~isempty(idmall)
     has_s_member = any(section_type(idmall) ~= PRM.RCRS);
     has_rc_member = any(section_type(idmall) == PRM.RCRS);
@@ -128,49 +127,5 @@ idvoftf = idvoftf(iskeep,:);
 idvofD = idvofD(iskeep,:);
 idvoft = idvoft(iskeep,:);
 istarget = istarget(iskeep,:);
-return
-end
-
-%--------------------------------------------------------------------------
-function is_both_pin_member = expand_both_pin_nominal_girder(com, nme)
-%expand_both_pin_nominal_girder - 両端PINの名目梁を部材配列へ展開する
-%
-%   is_both_pin_member = expand_both_pin_nominal_girder(com, nme) は、
-%   名目梁の両端の接合条件から構成部材の対象外判定を返す。
-%
-%   入力引数:
-%     com - 名目梁と構成部材の接合条件を持つ共通データ
-%     nme - 全部材数
-%
-%   出力引数:
-%     is_both_pin_member - 両端PINの名目梁を構成する部材 [nme×1]
-
-is_both_pin_member = false(nme,1);
-if ~isfield(com, 'nominal') || ~isfield(com.nominal, 'girder')
-  return
-end
-
-girder = com.member.girder;
-if ~has_table_field(girder, 'idnominal')
-  return
-end
-
-nominal_girder = com.nominal.girder;
-idmeg = nominal_girder.idmeg;
-nng = size(idmeg,1);
-is_both_pin_nominal = false(nng,1);
-for ing = 1:nng
-  ids = nonzeros(idmeg(ing,:));
-  if isempty(ids)
-    continue
-  end
-  is_both_pin_nominal(ing) = girder.joint(ids(1),1) == PRM.PIN ...
-    && girder.joint(ids(end),2) == PRM.PIN;
-end
-
-idg2ng = girder.idnominal(:,1);
-isvalid = idg2ng > 0;
-is_both_pin_member(girder.idme(isvalid)) = ...
-  is_both_pin_nominal(idg2ng(isvalid));
 return
 end

@@ -110,7 +110,6 @@ isrigidstory = com.story.isrigid;
 % 共通配列
 ar = com.ar;
 baseline = com.baseline;
-cbstiff = com.section.column_base.property;
 column_base = com.section.column_base;
 column_base_list = com.column_base_list;
 nominal_girder = com.nominal.girder;
@@ -258,9 +257,8 @@ JJ = msprop.JJ;
 
 %% 柱脚剛性の計算
 Dcb = secdim(idsc2s(column_base.idsecc),1);
-cbs = calc_column_base_section(Dcb, cbstiff, column_base, ...
-  column_base_list);
-cbstiff = cbs.stiff;
+cbs = calc_column_base_section(Dcb, column_base.property, ...
+  column_base, column_base_list);
 
 %% 部材の幾何量
 % 座標と階高はupdate_frame_dataで確定済み。
@@ -286,21 +284,29 @@ Iy(isrigid_xm) = Iy(isrigid_xm)*PRM.RIGID_SCALE;
 Iz(isrigid_ym) = Iz(isrigid_ym)*PRM.RIGID_SCALE;
 An(isrigid_nm) = An(isrigid_nm)*PRM.RIGID_SCALE;
 
-% 柱脚ばねは方向別の剛域端に置く（SS7入力9.1）。
-% 下側区間が全域剛域なら、その方向だけ上側部材へ引き継ぐ。
-% 柱脚断面の物理的な割当は重量・断面表示のため変更しない。
-kcb = inf(nme,2);
-kcb(idm2scb>0,:) = repmat(cbstiff(idm2scb(idm2scb>0)),1,2);
-for ic = find(member_column.type == PRM.COLUMN_FOR_BRACE_FOUNDATION ...
-    & idm2scb(idmc2m)>0)'
+% 端部の回転剛性。柱はX柱脚・柱頭、Y柱脚・柱頭の順に並ぶ。
+mejoint = PRM.FIX*ones(nme,4);
+mejoint(idmg2m,:) = member_girder.joint;
+mejoint(idmc2m,:) = member_column.joint;
+
+% 直接指定のない柱脚に限り、選定した断面の回転剛性を使う。
+for idir = [1 3]
+  ids = isnan(mejoint(:,idir));
+  mejoint(ids,idir) = cbs.stiff(idm2scb(ids));
+end
+
+% 下側区間が全域剛域なら、その方向だけ上側の剛域端へ移す。
+% 重量と断面表示に使う柱脚断面の割り当ては維持する。
+for ic = find(member_column.type == PRM.COLUMN_FOR_BRACE_FOUNDATION)'
   im = idmc2m(ic);
+  iu = idmc2m(member_column.idsplit(ic));
   if isrigid_xm(im)
-    kcb(idmc2m(member_column.idsplit(ic)),1) = kcb(im,1);
-    kcb(im,1) = Inf;
+    mejoint(iu,1) = mejoint(im,1);
+    mejoint(im,1) = PRM.FIX;
   end
   if isrigid_ym(im)
-    kcb(idmc2m(member_column.idsplit(ic)),2) = kcb(im,2);
-    kcb(im,2) = Inf;
+    mejoint(iu,3) = mejoint(im,3);
+    mejoint(im,3) = PRM.FIX;
   end
 end
 
@@ -343,14 +349,6 @@ idg2ng = member_girder.idnominal(:,1);
 lbnm = zeros(nme,4);
 lbnm(mtype==PRM.GIRDER,:) = nomgc.lb(idg2ng, :);
 lbnm(mtype==PRM.COLUMN,1:3) = lbnc;
-
-%% 柱梁端部の結合条件
-% mejoint: 1:X柱脚, 2:X柱頭, 3:Y柱脚, 4:Y柱頭
-gjoint = member_girder.joint;
-cjoint = member_column.joint;
-mejoint = PRM.FIX*ones(nme,4);
-mejoint(idmg2m,:) = gjoint;
-mejoint(idmc2m,:) = cjoint;
 
 %% 取込済み部材端力の等価節点荷重
 % 部材端力は節点位置の固定端力であり、ピン端も含めて入力値のまま
@@ -482,7 +480,7 @@ end
 %% 剛性行列の作成
 hstiff_type = options.girder_horizontal_stiffness_type;
 ksmat0 = stif_sys_matrix(An, Asy, Asz, Iy, Iz, JJ, cxl, cyl, ...
-  lm_stiff, Em, Gm, xr, yr, lrxm, lrym, lrnm, kcb, mtype, ...
+  lm_stiff, Em, Gm, xr, yr, lrxm, lrym, lrnm, mtype, ...
   idn2df, idf2n, idm2n1, idm2n2, mejoint, ndf, nbw, flag, ...
   br_stif, hstiff_type, factor_J);
 [ksmat0, fvec, ignored_moment] = ...
@@ -610,8 +608,7 @@ end
 % 応力計算
 [rs, Mc] = calc_member_force(1:nlc, dvec, [], sks, M0, ar, ...
   An, Asy, Asz, Iy, Iz, JJ, Em, Gm, lm_stiff, lrxm, lrym, lrnm, ...
-  flag, cxl, cyl, member_property, node, kcb, mejoint, br_stif, ...
-  hstiff_type);
+  flag, cxl, cyl, member_property, node, mejoint, br_stif, hstiff_type);
 
 % 水平力分担・β用に解析基底のケース別応力を保持
 rs_analysis0 = rs;

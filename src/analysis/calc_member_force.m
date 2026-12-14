@@ -1,6 +1,6 @@
 function [rs, Mc, rvec] = calc_member_force(ilcset, ...
   dvec, rs, sks, M0, ar, A, Asy, Asz, Iy, Iz, JJ, Em, Gm, lm, ...
-  lrxm, lrym, lrnm, flag, cxl, cyl, member_property, node, kcb, ...
+  lrxm, lrym, lrnm, flag, cxl, cyl, member_property, node, ...
   joint, br_stif, hstiff_type)
 %calc_member_force - 部材応力の計算
 %
@@ -8,7 +8,7 @@ function [rs, Mc, rvec] = calc_member_force(ilcset, ...
 %     ilcset, dvec, rs, sks, M0, ar, ...
 %     A, Asy, Asz, Iy, Iz, JJ, Em, Gm, lm, ...
 %     lrxm, lrym, lrnm, flag, cxl, cyl, member_property, ...
-%     node, kcb, joint, br_stif, hstiff_type) は、
+%     node, joint, br_stif, hstiff_type) は、
 %   各部材の変位から部材端応力を計算する。
 %   通常部材は梁要素剛性行列、ブレースはトラス変換で処理する。
 %
@@ -35,9 +35,7 @@ function [rs, Mc, rvec] = calc_member_force(ilcset, ...
 %     cxl,cyl - 部材座標系の方向余弦
 %     member_property - 部材プロパティ構造体
 %     node     - 節点構造体
-%     kcb      - 局所Y/Z軸回りの柱脚回転剛性 [nme×2]
-%                (N.mm/rad)、Infは固定
-%     joint    - 接合条件 [nme×4]
+%     joint    - 両端の回転剛性 [nme×4] (N.mm/rad)
 %     br_stif  - ブレース剛性構造体配列（空可）
 %     hstiff_type - 梁水平面内変形の考慮（PRM.GIRDER_HSTIFF_*）
 %
@@ -121,7 +119,7 @@ for im = targetset(:)'
   jointi = joint(im, :);
 
   ke = stif_beam_matrix(li, Ai, Asyi, Aszi, Iyi, Izi, Ji, Ei, Gi, ...
-    lrxi, lryi, lrni, jointi, kcb(im,:), flag);
+    lrxi, lryi, lrni, jointi, flag);
 
   % 剛域を考慮した座標変換（柱は回転断面基底の面で適用）
   if any([lrxi lryi] > 0)

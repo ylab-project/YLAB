@@ -1,9 +1,9 @@
 function ke = stif_beam_matrix(L0, A, Asy, Asz, Iy, Iz, J, E, G, ...
-  lry, lrz, lrn, joint, kcb, flag)
+  lry, lrz, lrn, joint, flag)
 %stif_beam_matrix - 材軸方向と曲げ方向の剛域を考慮した剛性を算定
 %
 %   ke = stif_beam_matrix(L0, A, Asy, Asz, Iy, Iz, J, E, G, ...
-%     lry, lrz, lrn, joint, kcb, flag) は、材軸方向と曲げ方向で
+%     lry, lrz, lrn, joint, flag) は、材軸方向と曲げ方向で
 %   異なる有効長を用いて梁柱要素の局所剛性行列を算定する。
 %
 %   入力引数:
@@ -19,9 +19,7 @@ function ke = stif_beam_matrix(L0, A, Asy, Asz, Iy, Iz, J, E, G, ...
 %     lry   - 局所Y軸回り曲げ用の両端剛域長 [1 x 2] (mm)
 %     lrz   - 局所Z軸回り曲げ用の両端剛域長 [1 x 2] (mm)
 %     lrn   - 材軸方向の両端剛域長 [1 x 2] (mm)
-%     joint - 両端の結合状態 [1 x 4]
-%     kcb   - 局所Y/Z軸回りの柱脚回転剛性 [1 x 2] (N.mm/rad)
-%             Infは固定。jointのピン指定を優先する。
+%     joint - 両端の回転剛性 [1 x 4] (N.mm/rad)、ピン0、剛接Inf
 %     flag  - 解析条件構造体
 %
 %   出力引数:
@@ -33,7 +31,7 @@ Ln = L0-lrn(1)-lrn(2);
 Ly = L0-lry(1)-lry(2);
 Lz = L0-lrz(1)-lrz(2);
 
-% せん断変形の考慮によらず、結合状態と柱脚ばねを反映する。
+% せん断変形を無視する場合も両端の回転剛性を考慮する。
 if flag.consider_shear_deformation
   ry = calc_shear_deformation_ratio(E, Iy, G, Asy, Ly);
   rz = calc_shear_deformation_ratio(E, Iz, G, Asz, Lz);
@@ -43,11 +41,12 @@ else
 end
 
 % 端部係数はK/(K+4EI/L)。固定は1、ピンは0として直接扱う。
-% kcbがInfなら(4EI/L)/Kは0で係数1になり、jointのピン指定を優先する。
 kb1y = 4*E*Iy/Ly;
 kb1z = 4*E*Iz/Lz;
-k = [1/(1 + kb1y/kcb(1)), 1, 1/(1 + kb1z/kcb(2)), 1];
-k(joint == PRM.PIN) = 0;
+kb = [kb1y kb1y kb1z kb1z];
+k = zeros(1,4);
+ids = joint > 0;
+k(ids) = 1./(1+kb(ids)./joint(ids));
 k1y = k(1);
 k2y = k(2);
 k1z = k(3);

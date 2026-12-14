@@ -156,28 +156,6 @@ return
     gpbody{irow_*2,19} = joint_label(girder.joint(ig_,2));
   end
 
-  function label = joint_label(value)
-  %joint_label - 結合状態コードから表示文字列に変換
-  %
-  %   label = joint_label(value) は、結合状態コード（PRM.PIN/FIX）
-  %   を表示文字列（"ピン"/"剛接"）に変換する。該当しない場合は
-  %   空文字を返す。
-  %
-  %   入力引数:
-  %     value - 結合状態コード（PRM.PIN, PRM.FIX 等）
-  %
-  %   出力引数:
-  %     label - 表示文字列
-    switch value
-      case PRM.PIN
-        label = "ピン";
-      case PRM.FIX
-        label = "剛接";
-      otherwise
-        label = "";
-    end
-  end
-
   function s = fmt_adaptive(v)
   %fmt_adaptive - SS7 互換の適応桁数フォーマット
   %

@@ -52,7 +52,6 @@ end
 irow = 0;
 for iseg = 1:numel(segments)
   seg = segments(iseg);
-  ids = seg.ids;
   ig = seg.ig_ref;
   ing = seg.ing;
   coord1 = seg.coord1;
@@ -60,7 +59,8 @@ for iseg = 1:numel(segments)
   if gstype(ig) ~= PRM.WFS
     continue
   end
-  if ~any(any(girder.slr_is_target(ids, :)))
+  iwfs = get_stiffening_member(girder, seg.ids);
+  if isempty(iwfs)
     continue
   end
   irow = irow + 1;
@@ -70,65 +70,57 @@ stgcell.head = head;
 stgcell.body = body;
 return
   function print_row
-  %print_row - 1梁分の横補剛検討値を body の現在行に書き出す
+  %print_row - 1梁分の横補剛検討値を現在行に書き出す
+  %
+  %   print_row は、名目梁の位置と検定対象部材の結果をbodyに書く。
+
     body{irow,1} = girder.story_name{ig};
     body{irow,2} = girder.frame_name{ig};
     body{irow,3} = coord1;
     body{irow,4} = coord2;
     isg = girder.idsecg(ig);
     body{irow,5} = secg.full_name{isg};
-    % slratio と conslr はH形梁のみを対象とし、その連番で
-    % インデックスされる。梁番号から変換して引く。
-    iwfs = girder.idmewfs(ig);
     lg_ = slratio.lg(iwfs);
     nreq_ = slratio.nreq(iwfs);
     lbreq1_ = slratio.lbreq1(iwfs);
     lbmy_ = slratio.lbmy(iwfs, :);
     lbmax_raw_ = slratio.lbmax(iwfs);
+    [n_, lb_report_] = get_stiffening_lb_report(nominal_girder, ing, lg_);
     [lb1_, is_lb1_full] = normalize_full_length_interval( ...
-      slratio.lb(iwfs, 1), lg_);
+      lb_report_(1), lg_);
     [lb2_, is_lb2_full] = normalize_full_length_interval( ...
-      slratio.lb(iwfs, 2), lg_);
+      lb_report_(4), lg_);
     lbmax_ = normalize_full_length_interval(lbmax_raw_, lg_);
-    [n_, lb_report_, has_report_lb_] = ...
-      get_stiffening_lb_report(nominal_girder, ing, slratio.n(iwfs));
     body{irow,6} = fmt_ceil_abs(lg_, 0);
-    if has_report_lb_
+    if n_ > 0
       body{irow,7} = sprintf('%.0f', n_);
-      body{irow,8} = fmt_ceil_abs(lb_report_(1), 0);
-      if lb_report_(1) < lbmy_(1)
+    end
+    % ピン端は空欄とし、Myを超える範囲に入る第2区間まで示す。
+    if girder.slr_is_target(seg.ids(1), 1) && ~is_lb1_full
+      body{irow,8} = fmt_ceil_abs(lb1_, 0);
+      if n_ >= 2 && lb_report_(1) < lbmy_(1)
         body{irow,9} = fmt_ceil_abs(lb_report_(2), 0);
       end
-      if lb_report_(4) < lbmy_(2)
+    end
+    if girder.slr_is_target(seg.ids(end), 2) && ~is_lb2_full
+      body{irow,11} = fmt_ceil_abs(lb2_, 0);
+      if n_ >= 2 && lb_report_(4) < lbmy_(2)
         body{irow,10} = fmt_ceil_abs(lb_report_(3), 0);
-      end
-      body{irow,11} = fmt_ceil_abs(lb_report_(4), 0);
-    else
-      % 自動認識の横補剛数 = 補剛区間数 - 1（SS7計算編3.5）
-      % n=0 は空白表示とする
-      nbrace_ = nominal_girder.nstiff(ing) - 1;
-      if nbrace_ > 0
-        body{irow,7} = sprintf('%.0f', nbrace_);
-      end
-      if ~is_lb1_full
-        body{irow,8} = fmt_ceil_abs(lb1_, 0);
-      end
-      if ~is_lb2_full
-        body{irow,11} = fmt_ceil_abs(lb2_, 0);
       end
     end
     body{irow,12} = fmt_ceil_abs(lbmax_, 0);
-    body{irow,13} = sprintf('%.0f', slratio.lambda(iwfs));
-    % 必要n=0 の場合、等間隔配置の限界LbはSS7に合わせて空白
-    if nreq_ > 0
-      body{irow,14} = fmt_ceil_abs(lbreq1_, 0);
+    % 均等間隔の検定を行わない梁では3欄とも空白とする。
+    if lbreq1_ > 0
+      body{irow,13} = fmt_ceil_abs(slratio.lambda(iwfs), 0);
+      if nreq_ > 0
+        body{irow,14} = fmt_ceil_abs(lbreq1_, 0);
+      end
+      nreq_str = sprintf('%d', nreq_);
+      if nreq_ > 0 && ~slratio.isOkEqual(iwfs)
+        nreq_str = [nreq_str '*'];
+      end
+      body{irow,15} = nreq_str;
     end
-    % 必要n: 最大Lbが限界Lbを超える場合は補剛不能を示す *
-    nreq_str = sprintf('%d', nreq_);
-    if nreq_ > 0 && lbmax_raw_ > lbreq1_
-      nreq_str = [nreq_str '*'];
-    end
-    body{irow,15} = nreq_str;
     body{irow,16} = fmt_ceil_abs(lbmy_(1), 0);
     body{irow,17} = fmt_ceil_abs(lbmy_(2), 0);
     % 端部 限界Lb: 端部配置で満足しない場合のみ補剛不能を示す *
@@ -143,10 +135,18 @@ return
       judgement = 'NG';
     end
     body{irow,19} = judgement;
+
+    return
   end
 
   function segments = make_report_segments()
   %make_report_segments - 名目梁単位の帳票表示単位を作成する
+  %
+  %   segments = make_report_segments() は、分割前の両端をまとめる。
+  %
+  %   出力引数:
+  %     segments - 各行の部材番号、表示位置、並べ替え順
+
     template = struct('ing', 0, 'ids', [], 'ig_ref', 0, ...
       'coord1', '', 'coord2', '', 'sort_key', zeros(1, 6));
     segments = repmat(template, ng, 1);
@@ -170,6 +170,16 @@ return
 
   function segment = make_segment(ing_, ids_)
   %make_segment - 1つの帳票表示単位を作成する
+  %
+  %   segment = make_segment(ing_, ids_) は、梁の両端の位置を求める。
+  %
+  %   入力引数:
+  %     ing_ - 名目梁番号
+  %     ids_ - 名目梁を構成する梁の番号
+  %
+  %   出力引数:
+  %     segment - 1行の部材番号、表示位置、並べ替え順
+
     ig_ref_ = ids_(1);
     segment.ing = ing_;
     segment.ids = ids_;
@@ -183,6 +193,15 @@ return
 
   function sort_key = get_sort_key(ig_)
   %get_sort_key - 既存の物理梁順に合わせる並び替えキーを返す
+  %
+  %   sort_key = get_sort_key(ig_) は、階と方向ごとの表示順を求める。
+  %
+  %   入力引数:
+  %     ig_ - 梁番号
+  %
+  %   出力引数:
+  %     sort_key - 並べ替えに使う行ベクトル
+
     story_key = nstory - girder.idstory(ig_);
     if girder.idir(ig_) == PRM.X
       dir_key = 1;
@@ -202,6 +221,18 @@ return
   function [len, is_full_length] = normalize_full_length_interval( ...
     len, full_len)
   %normalize_full_length_interval - 全長相当の補剛間隔を部材長へ寄せる
+  %
+  %   [len, is_full_length] = normalize_full_length_interval(len,
+  %     full_len) は、全長との差が1 mm未満なら全長を返す。
+  %
+  %   入力引数:
+  %     len      - 補剛間隔 (mm)
+  %     full_len - 梁の全長 (mm)
+  %
+  %   出力引数:
+  %     len            - 表示用の補剛間隔 (mm)
+  %     is_full_length - 全長相当の場合にtrue
+
     is_full_length = abs(len - full_len) < 1;
     if is_full_length
       len = full_len;

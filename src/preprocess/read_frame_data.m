@@ -434,12 +434,6 @@ member_girder.joint = member_girder_joint;
 member.girder = member_girder;
 com.member = member;
 
-%% 柱の結合状態
-member_column_joint = set_member_column_joint_block(dbc, com);
-member_column.joint = member_column_joint;
-member.column = member_column;
-com.member = member;
-
 %% 柱の剛域（直接入力）
 member_column_rigid_zone = set_member_column_rigid_zone_block(dbc, com);
 member.column_rigid_zone_direct = member_column_rigid_zone;
@@ -476,6 +470,11 @@ section.column_base = section_column_base;
 com.section = section;
 com.nseccb = size(section_column_base,1);
 validate_column_shape(section_column, member_column, section_column_base);
+
+%% 柱の結合状態
+member_column.joint = set_member_column_joint_block(dbc, com);
+member.column = member_column;
+com.member = member;
 
 %% 梁の横補剛
 girder_stiffening = set_member_girder_stiffening_block(dbc, com);
@@ -1891,47 +1890,39 @@ function joint = set_member_girder_joint_block(dbc, com)
 %       列順: 鉛直面内左端・右端、水平面内左端・右端
 
 % 入力データと共通配列
-data = dbc.get_data_block('梁の結合状態');
-n = size(data,1);
+[data, joint_value] = read_member_joint_block(dbc, '梁の結合状態', 5:8);
 baseline = com.baseline;
 member_girder = com.member.girder;
 nmeg = com.nmeg;
 
 % 層名・通り名から入力対象の梁を検索
-story_name = cell(n,1);
-frame_name = cell(n,1);
-coord_name = cell(n,2);
-for i = 1:n
-  story_name{i} = tochar(data{i,1});
-  frame_name{i} = tochar(data{i,2});
-  coord_name(i,:) = tochar(data(i,3:4));
-end
-[idx, idy, idz, ~] = find_idxyz_girder(story_name, frame_name, ...
-  coord_name, baseline);
+story_name = data(:,1);
+frame_name = data(:,2);
+coord_name = data(:,3:4);
+% フレーム「全」はX・Yに展開し、両方向に同じ入力行を使う。
+[idx, idy, idz, idir, iorigin] = find_idxyz_girder(story_name, ...
+  frame_name, coord_name, baseline);
 idmeg = find_idgirder_from_idxyz(idx, idy, idz, member_girder, ...
-  [], baseline);
+  idir, baseline);
 
 % KBRACE2の左端とKBRACE1の右端は人工分割端として固定を保つ
-joint = PRM.FIX*ones(nmeg,4);
+joint = -2*ones(nmeg,4);  % 自動計算（SS7入力編9.1）
 artificial_end_types = [PRM.GIRDER_FOR_KBRACE2, PRM.GIRDER_FOR_KBRACE1];
-for i = 1:n
-  ids = idmeg(i,:);
+for io = 1:length(iorigin)
+  ids = idmeg(io,:);
   ids = ids(ids > 0);
   if isempty(ids)
     continue
   end
 
-  for idir = 1:2
-    joint_columns = (1:2) + 2*(idir - 1);
-    data_columns = (5:6) + 2*(idir - 1);
-    end_values = nan(1,2);
-    end_values(1) = normalize_member_joint_value(data{i,data_columns(1)});
-    end_values(2) = normalize_member_joint_value(data{i,data_columns(2)});
+  for j = 1:2
+    joint_columns = (1:2) + 2*(j - 1);
     joint(:,joint_columns) = set_physical_member_end_values( ...
-      joint(:,joint_columns), ids, member_girder.type, end_values, ...
-      artificial_end_types);
+      joint(:,joint_columns), ids, member_girder.type, ...
+      joint_value(iorigin(io),joint_columns), artificial_end_types);
   end
 end
+joint = normalize_member_joint_value(joint);
 
 return
 end
@@ -1954,9 +1945,11 @@ function joint = set_member_column_joint_block(dbc, com)
 %
 %   備考:
 %     CSV列順はX柱頭・柱脚、Y柱頭・柱脚である。
+%     柱脚断面がある柱脚の自動計算はNaNで返す。
 
 % 入力データと共通配列
-data = dbc.get_data_block('柱の結合状態');
+[data, joint_value] = read_member_joint_block(dbc, '柱の結合状態', ...
+  [5 4 7 6]);
 n = size(data,1);
 baseline = com.baseline;
 story = com.story;
@@ -1964,18 +1957,14 @@ member_column = com.member.column;
 nmec = com.nmec;
 
 % 階名・通り名から入力対象の柱を検索
-floor_name = cell(n,1);
-xcoord_name = cell(n,1);
-ycoord_name = cell(n,1);
-for i = 1:n
-  floor_name{i} = tochar(data{i,1});
-  xcoord_name{i} = tochar(data{i,2});
-  ycoord_name{i} = tochar(data{i,3});
-end
+floor_name = data(:,1);
+xcoord_name = data(:,2);
+ycoord_name = data(:,3);
 [idx_search, idy_search, idz_search] = find_idxyz_column( ...
   floor_name, xcoord_name, ycoord_name, baseline, story);
 
-joint = PRM.FIX*ones(nmec,4);
+% 空欄は前の指定を保ち、後から指定した自動計算は反映する。
+joint = -2*ones(nmec,4);
 for i = 1:n
   ids = find_idcolumn_from_idxyz(idx_search(i,:), idy_search(i,:), ...
     idz_search(i,:), member_column);
@@ -1985,13 +1974,63 @@ for i = 1:n
 
   for idir = 1:2
     joint_columns = (1:2) + 2*(idir - 1);
-    data_top = 4 + 2*(idir - 1);
-    end_values = nan(1,2);
-    end_values(1) = normalize_member_joint_value(data{i,data_top + 1});
-    end_values(2) = normalize_member_joint_value(data{i,data_top});
     joint(:,joint_columns) = set_physical_member_end_values( ...
-      joint(:,joint_columns), ids, [], end_values, []);
+      joint(:,joint_columns), ids, [], joint_value(i,joint_columns), []);
   end
+end
+
+% 柱脚の自動計算では断面選定後に製品の回転剛性を使う。
+idseccb = com.member.property.idseccb(member_column.idme);
+for idir = [1 3]
+  joint(idseccb>0 & joint(:,idir)==-2,idir) = NaN;
+end
+joint = normalize_member_joint_value(joint);
+
+return
+end
+
+%--------------------------------------------------------------------------
+function [data, joint_value] = read_member_joint_block(dbc, block_name, ...
+  data_columns)
+%read_member_joint_block - 柱または梁の結合状態を読み込む
+%
+%   [data, joint_value] = read_member_joint_block(dbc, block_name, ...
+%     data_columns) は、ブロック名で自動計算と直接指定を区別する。
+%   旧形式ではピン以外の指定を自動計算とし、空欄は維持する。
+%
+%   入力引数:
+%     dbc          - 入力データブロック
+%     block_name   - 柱の結合状態または梁の結合状態
+%     data_columns - 部材の端部の順に並べた結合状態の列番号
+%
+%   出力引数:
+%     data        - 部材の位置を含む入力行
+%     joint_value - 方向別の結合状態 [行数 x 4]（正値はkN・m/rad）
+
+% データ行のないブロックも含め、柱と梁を別々に判定する。
+label = [block_name '(指定)'];
+if any(strcmp(dbc.blocklabels,block_name))
+  if any(strcmp(dbc.blocklabels,label))
+    error('YLAB:Input:DuplicateMemberJointBlock', ...
+      '「%s」と「%s」は同時に指定できません。', block_name, label);
+  end
+  label = block_name;
+end
+
+data = dbc.get_data_block(label);
+joint_value = cell2mat(data(:,data_columns));
+if strcmp(label,block_name)
+  joint_value(~isnan(joint_value) & joint_value~=0) = -2;
+  return
+end
+
+% 同じ端部を複数回指定した場合も、入力行ごとに検証する。
+[irow, icol] = find(joint_value<0 & joint_value~=-1 & joint_value~=-2,1);
+if ~isempty(irow)
+  csv_row = dbc.origrows(dbc.get_data_block_rows(label));
+  error('YLAB:Input:InvalidMemberJointValue', ...
+    '%s（CSV %d行目、%d列目）に指定できない値です（%g）。', ...
+    label, csv_row(irow), data_columns(icol), joint_value(irow,icol));
 end
 
 return
@@ -1999,27 +2038,23 @@ end
 
 %--------------------------------------------------------------------------
 function joint_value = normalize_member_joint_value(input_value)
-%normalize_member_joint_value - CSVの結合状態を内部定数へ変換
+%normalize_member_joint_value - 結合状態を端部の回転剛性に変換する
 %
 %   joint_value = normalize_member_joint_value(input_value) は、
-%   CSVの結合状態0をピン、それ以外を固定へ変換する。未指定値は
-%   呼び出し側の初期値を維持できるようNaNで返す。
+%   剛接とピンを区別し、正のばね定数をN・mm/radに換算する。
+%   自動計算は剛接とし、柱脚断面から決める方向はNaNを保つ。
 %
 %   入力引数:
-%     input_value - CSVから読み込んだ結合状態
+%     input_value - 各部材の結合状態 [部材数 x 4]（正値はkN・m/rad）
 %
 %   出力引数:
-%     joint_value - PRM.PIN、PRM.FIXまたはNaN
+%     joint_value - 回転剛性（剛接Inf、ピン0、柱脚断面による時NaN）
 
-joint_value = NaN;
-if ismissing(input_value)
-  return
-end
-if input_value == 0
-  joint_value = PRM.PIN;
-else
-  joint_value = PRM.FIX;
-end
+joint_value = input_value;
+joint_value(input_value==-2 | input_value==-1) = PRM.FIX;
+joint_value(input_value==0) = PRM.PIN;
+ids = input_value>0;
+joint_value(ids) = input_value(ids)*1e6;
 
 return
 end

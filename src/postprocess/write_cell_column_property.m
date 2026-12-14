@@ -107,9 +107,11 @@ for i=1:nfl
         lrcx_ = sum(lrcx(idcc,:), 1);
         lrcy_ = sum(lrcy(idcc,:), 1);
         lrcn_ = sum(lrcn(idcc,:), 1);
-        iscb_ = idm2scb(idm);
         joint_ = column.joint(ic,:);
         joint_([2 4]) = column.joint(ic2,[2 4]);
+        if any(isnan(joint_))
+          joint_(isnan(joint_)) = cbstiff(idm2scb(idm));
+        end
         % 剛性表
         write_cpbody
         % 1 柱 = 2 物理行/論理ブロック。x 行（1 行目）に CONT_MARKER
@@ -129,9 +131,9 @@ return
   %   cpbody{irow*2, :} (y行) に書き出す。
   %
   %   入力引数:
-  %     なし（外側スコープの ic, idm, lm_, lfcx_, lfcy_, iscb_,
+  %     なし（外側スコープの ic, idm, lm_, lfcx_, lfcy_,
   %     ifl, msprop, Iy, Iz, cphiI, lrcx_, lrcy_, lrcn_, naxis,
-  %     is_output_axis_end, icol_axis, icol_face, icol_joint, cbstiff,
+  %     is_output_axis_end, icol_axis, icol_face, icol_joint,
   %     joint_, column, secc, floor, Em, Gm
   %     を参照）
   %
@@ -185,17 +187,7 @@ return
     for jxy=1:2
       for kbt=1:2
         jjj = jxy*2+kbt-2;
-        switch joint_(jjj)
-          case PRM.PIN
-            cpbody{irow*2+jxy-2,icol_joint(kbt)} = 'ピン';
-          case PRM.FIX
-            if kbt == 1 && iscb_ > 0
-              cpbody{irow*2+jxy-2,icol_joint(kbt)} = ...
-                sprintf('%.0f', cbstiff(iscb_)*1.d-6);
-            else
-              cpbody{irow*2+jxy-2,icol_joint(kbt)} = '剛接';
-            end
-        end
+        cpbody{irow*2+jxy-2,icol_joint(kbt)} = joint_label(joint_(jjj));
       end
     end
     return

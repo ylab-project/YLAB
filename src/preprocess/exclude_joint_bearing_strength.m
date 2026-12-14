@@ -2,7 +2,7 @@ function isjbs = exclude_joint_bearing_strength(com)
 %exclude_joint_bearing_strength - 保有耐力接合（仕口）の除外指定
 %
 %   isjbs = exclude_joint_bearing_strength(com) は名目梁端を判定する。
-%   H形鋼梁の剛接合端で角形鋼管柱・H形鋼柱への接続を対象とする。
+%   角形鋼管柱・H形鋼柱に取り付くH形鋼梁のピン端以外を対象とする。
 %   RC柱が接続する梁端と断面算定省略（F）指定の梁は対象外。
 %
 %   入力引数:
@@ -39,11 +39,11 @@ is_rc = ctype == PRM.RCRS;
 cnode = setdiff([col.idnode1(istarget); col.idnode2(istarget)], ...
   [col.idnode1(is_rc); col.idnode2(is_rc)]);
 
-% 判定: WFS梁 かつ 剛接合 かつ 対象柱に接合
+% 鉛直面内でピン接合する端だけを除き、回転ばねの端は含める。
 isjbs = false(nng, 2);
 is_wfs = (ng_stype == PRM.WFS);
-isjbs(is_wfs, 1) = (ng_joint1(is_wfs) == PRM.FIX);
-isjbs(is_wfs, 2) = (ng_joint2(is_wfs) == PRM.FIX);
+isjbs(is_wfs, 1) = (ng_joint1(is_wfs) ~= PRM.PIN);
+isjbs(is_wfs, 2) = (ng_joint2(is_wfs) ~= PRM.PIN);
 
 % 対象柱に接合しない端部は除外
 isjbs(:,1) = isjbs(:,1) & ismember(ng_node1, cnode);

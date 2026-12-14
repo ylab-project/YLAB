@@ -67,12 +67,11 @@ Aw = result.msprop.Aw;
 F = result.msprop.F;
 material_name = result.msprop.material_name;
 slratio = result.slratio;
-has_slr = isstruct(slratio);
+has_slr = isstruct(slratio) && has_table_field(girder, 'slr_is_target');
 dangle = result.deflection_angle;
 if isempty(dangle)
   dangle = zeros(nng, 1);  % 梁たわみ検討オフ時
 end
-nstiff_nom = com.nominal.girder.nstiff;
 ration = abs(result.ration);
 gri_all = result.gri;
 grj_all = result.grj;
@@ -167,9 +166,6 @@ for i = 1:nstory
       idsub_nomgc = result.nomgc.idsub(ing, :);
       ig1 = idnm2mg(ing, idsub(1));
       im1 = idmg2m(ig1);
-      % slratio はH形梁のみを対象とし、その連番でインデックス
-      % される。梁番号から変換して引く
-      iwfs1 = girder.idmewfs(ig1);
       ig2 = idnm2mg(ing, idsub(2));
       im2 = idmg2m(ig2);
       sel_center = id_center_sel(ing, clc);
@@ -177,11 +173,11 @@ for i = 1:nstory
       imc = idmg2m(igc);
 
       has_axial = result.girderSectionHasAxial(ing);
-      ids_slr_ = idnm2mg(ing, :);
-      ids_slr_ = ids_slr_(ids_slr_ > 0);
-      has_slr_target_ = has_table_field(girder, 'slr_is_target');
-      has_slr_report_ = has_slr && has_slr_target_ ...
-        && any(any(girder.slr_is_target(ids_slr_, :)));
+      iwfs1 = [];
+      if has_slr
+        iwfs1 = get_stiffening_member(girder, nonzeros(idnm2mg(ing,:)));
+      end
+      has_slr_report_ = ~isempty(iwfs1);
 
       % 梁エントリの開始行を記録（最終行以外は CONT_MARKER で連結し、
       % SS7 と同じ単一論理行ブロックとして cmp7 で照合できるようにする）
@@ -202,8 +198,9 @@ for i = 1:nstory
       end
 
       % --- 符号行 ---
-      ns_ = max(nstiff_nom(ing) - 1, 0);
       lm_ = lm_nominal(im1);
+      [ns_, lb_report_] = get_stiffening_lb_report( ...
+        nominal_girder, ing, lm_);
       % 内法スパン (柱面間)。dangle は内法基準で計算されているため
       % たわみδの絶対値も内法スパンを掛けて算出する（SS7仕様）
       lgn_ = lm_ - lfg(ig1, 1) - lfg(ig2, 2);
@@ -263,12 +260,15 @@ for i = 1:nstory
         scgbody{irow,10} = 'Lb4';
       end
       if has_slr_report_
-        nreq_ = abs(slratio.nreq(iwfs1));
-        lam_ = slratio.lambda(iwfs1);
+        % 片端ピンでも欄名は残し、均等間隔の数値だけを空欄とする。
+        scgbody{irow,11} = '均等';
         is_ok_equal_ = slratio.isOkEqual(iwfs1);
         is_ok_end_ = slratio.isOkEnd(iwfs1);
         is_ok_slr_ = slratio.isOk(iwfs1);
-        scgbody{irow,11} = '均等';
+      end
+      if has_slr_report_ && slratio.lbreq1(iwfs1) > 0
+        nreq_ = abs(slratio.nreq(iwfs1));
+        lam_ = slratio.lambda(iwfs1);
         % 等間隔配置の限界Lbを最大Lbが超える場合は補剛不能を示す *
         if ~is_ok_equal_
           scgbody{irow,12} = sprintf('必要補剛数(等) %.0f本*', nreq_);
@@ -308,24 +308,14 @@ for i = 1:nstory
       % --- Lb値行（補剛数>0のとき） ---
       if ns_ > 0 && has_slr_report_
         irow = irow + 1;
-        [ns_, lb_report_, has_report_lb_] = ...
-          get_stiffening_lb_report(nominal_girder, ing, ns_);
-        if has_report_lb_
-          for ilb_ = 1:ns_
-            scgbody{irow, 6 + ilb_} = sprintf('%.0f', lb_report_(ilb_));
-          end
-        else
-          lb1_ = slratio.lb(iwfs1, 1);
-          lb4_ = slratio.lb(iwfs1, 2);
-          scgbody{irow, 7} = sprintf('%.0f', lb1_);
-          scgbody{irow,10} = sprintf('%.0f', lb4_);
-          if ns_ >= 2
-            lb_mid_ = lm_ / (ns_ + 1);
-            scgbody{irow,8} = sprintf('%.0f', lb_mid_);
-          end
-          if ns_ >= 3
-            scgbody{irow,9} = sprintf('%.0f', lb_mid_);
-          end
+        % 補剛数2では中央の1区間をLb2だけに表示する。
+        scgbody{irow, 7} = sprintf('%.0f', lb_report_(1));
+        scgbody{irow,10} = sprintf('%.0f', lb_report_(4));
+        if ns_ >= 2
+          scgbody{irow,8} = sprintf('%.0f', lb_report_(2));
+        end
+        if ns_ >= 3
+          scgbody{irow,9} = sprintf('%.0f', lb_report_(3));
         end
         if combine_end_row_
           scgbody{irow,11} = '端部';
