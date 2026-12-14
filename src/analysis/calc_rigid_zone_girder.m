@@ -1,111 +1,61 @@
-function lrgirder = calc_rigid_zone_girder(mgstype, idmg2sfl, ...
-  idmg2sfr, idscb2s, cbsDf, sdimgm, secdim, stype, gdir, ...
-  cxl, idmg2n, idsup2n)
+function lrgirder = calc_rigid_zone_girder(mgstype, sdimgm, secdim, ...
+  stype, Df_member, cxl, idsup2n, member)
 %calc_rigid_zone_girder - 梁の剛域長を計算
 %
-%   lrgirder = calc_rigid_zone_girder(mgstype, idmg2sfl, idmg2sfr, ...
-%     idscb2s, cbsDf, sdimgm, secdim, stype, gdir, cxl, idmg2n, ...
-%     idsup2n) は、SS7仕様書3.3.1に基づいて梁の剛域長を計算する。
-%   RC梁は最小柱面を梁材軸方向へ換算してからα×梁せいを引き、
-%   S梁は既存どおり最大柱面/2で計算する。
-%   柱脚Dfは支点のある梁端部にのみ適用する。
+%   lrgirder = calc_rigid_zone_girder(mgstype, sdimgm, secdim, stype, ...
+%     Df_member, cxl, idsup2n, member) は、SS7計算編3.3.1・3.3.2に
+%   基づいて梁の剛域長を計算する。梁端に取り付くRC柱と、支点のある
+%   梁端の柱脚断面の基礎柱について、柱の回転に合わせて柱面までの
+%   水平距離を求める。RC梁は最も近い柱面を梁材軸方向へ換算してから
+%   α×梁せいを引き、S梁は最も遠いコンクリート面までとする。
 %
 %   入力引数:
-%     mgstype  - 梁断面タイプ [nmg×1]
-%     idmg2sfl - 梁左端の全断面ID [nmg×ncol]
-%                ncol: 接続柱本数（節点同一化で変動）
-%     idmg2sfr - 梁右端の全断面ID [nmg×ncol]
-%     idscb2s  - 基礎柱の全断面ID [ncb×1]
-%     cbsDf    - 基礎柱のフーチング幅 [ncb×1]
-%     sdimgm   - 梁断面寸法 [nmg×4]
-%     secdim   - 全断面寸法 [nsec×4]
-%     stype    - 全断面タイプ配列 [nsec×1]
-%     gdir     - 梁方向 [nmg×1] (PRM.X or PRM.Y)
-%     cxl      - 梁軸方向余弦 [nmg×3]
-%     idmg2n   - 梁端節点ID [nmg×2]（左端、右端）
-%     idsup2n  - 支点節点ID [nsup×1]
+%     mgstype   - 梁断面タイプ [nmg×1]
+%     sdimgm    - 梁断面寸法 [nmg×4]
+%     secdim    - 断面寸法 [nsec×ncol] (mm)
+%     stype     - 断面タイプ [nsec×1]
+%     Df_member - 柱脚断面の基礎柱の幅 [nme×1] (mm)
+%     cxl       - 梁軸方向余弦 [nmg×3]
+%     idsup2n   - 支点節点ID [nsup×1]
+%     member    - 梁端の接続柱、柱の断面と回転角
 %
 %   出力引数:
-%     lrgirder - 梁剛域長 [nmg×2]
+%     lrgirder - 梁剛域長 [nmg×2] (mm)
 %                (1列目:左端、2列目:右端)
 
 % 定数
-nmg = size(idmg2sfl, 1);
 alfa = 0.25;
 
-% 計算の準備
-lrgirder = zeros(nmg, 2);
-rc_face_dimension = zeros(nmg, 2);
-
-% 梁の剛域長さ計算
-for ig = 1:nmg
-  % 柱のとりつきを調べる（上下の柱を考慮）
-  for ilr = 1:2
-    switch ilr
-      case 1
-        ids_all = idmg2sfl(ig, :);  % 左端の全柱（上下）
-      case 2
-        ids_all = idmg2sfr(ig, :);  % 右端の全柱（上下）
-    end
-
-    % 最小・最大柱面サイズの初期化
-    min_col_size = inf;
-    max_col_size = 0;
-
-    % 梁端節点が支点かどうかを確認
-    is_support = any(idmg2n(ig, ilr) == idsup2n);
-
-    % 全列を走査して柱をチェック
-    for i = 1:length(ids_all)
-      idsc = ids_all(i);
-      if idsc <= 0
-        continue
-      end
-
-      % 基礎柱のチェック（支点のある梁端部でのみ考慮）
-      if any(idsc == idscb2s) && is_support
-        Df = cbsDf(idsc == idscb2s);
-        min_col_size = min(min_col_size, Df);
-        max_col_size = max(max_col_size, Df);
-      end
-
-      % RC柱に接続する場合
-      if stype(idsc) == PRM.RCRS
-        % X方向梁：RC柱のY方向寸法（幅）
-        % Y方向梁：RC柱のX方向寸法（せい）
-        % 実寸法を使用（列1-2、SS7仕様）
-        if gdir(ig) == PRM.X
-          rc_dim = secdim(idsc, 2);  % RC柱幅（実寸法）
-        else  % PRM.Y
-          rc_dim = secdim(idsc, 1);  % RC柱せい（実寸法）
-        end
-        min_col_size = min(min_col_size, rc_dim);
-        max_col_size = max(max_col_size, rc_dim);
-      end
-    end
-
-    % 剛域長の計算（SS7仕様書3.3.1準拠）
-    if min_col_size < inf  % 柱が存在する場合
-      if mgstype(ig) == PRM.RCRS
-        % RC梁は選択済み柱面を梁材軸方向へ換算してからαDを引く。
-        rc_face_dimension(ig, ilr) = min_col_size;
-      else  % WFS (S梁)
-        % S梁の場合：最大柱面/2（コンクリート柱面）
-        lrgirder(ig, ilr) = max_col_size * 0.5;
-      end
-    end
-  end
-end
-
-% RC梁の柱面距離を梁材軸方向に換算する（RC梁がある場合のみ）。
-% 選択済みの柱面寸法をX・Y方向の両方に用いる
+mc = member.column;
+mg = member.girder;
+idmc2s = member.property.idsec(mc.idme);
+% RC柱は実寸法の柱面を用い、RC柱以外の柱の外形は剛域に用いない。
+Dc_col = calc_column_outer_size(secdim(idmc2s, :), stype(idmc2s), 1);
+Dc_col(stype(idmc2s) ~= PRM.RCRS, :) = 0;
+outer_size = [0 0; Dc_col];
+Df = [0; Df_member(mc.idme)];
+angle = [0; mc.angle];
+idmg2n = [mg.idnode1 mg.idnode2];
+idmec = {mg.idmec1, mg.idmec2};
 is_rc_girder = mgstype == PRM.RCRS;
-if any(is_rc_girder)
-  rc_face = rc_face_dimension(is_rc_girder, :);
-  rc_face_axis = calc_girder_face_deduct(rc_face, rc_face, ...
-    cxl(is_rc_girder, :));
-  rc_girder_depth = sdimgm(is_rc_girder, 2);
-  lrgirder(is_rc_girder, :) = rc_face_axis - alfa * rc_girder_depth;
+lrgirder = zeros(size(idmg2n));
+for j = 1:2
+  ic = idmec{j} + 1;
+  % RC柱の柱面と、支点のある梁端の基礎柱の面を別の候補として並べる。
+  D = reshape(Df(ic), size(ic)) .* ismember(idmg2n(:, j), idsup2n);
+  Dx = [reshape(outer_size(ic, 1), size(ic)) D];
+  Dy = [reshape(outer_size(ic, 2), size(ic)) D];
+  an = reshape(angle(ic), size(ic));
+  [~, horizontal, axis_factor] = calc_girder_face_deduct(Dx, Dy, cxl, ...
+    [an an]);
+  % S梁は最も遠いコンクリート面までとする（柱面のない候補は0）。
+  lrgirder(:, j) = max(horizontal, [], 2);
+  % RC梁は最も近い柱面を梁材軸方向へ換算し、α×梁せいを引く。
+  has_face = Dx > 0;
+  horizontal(~has_face) = inf;
+  rc_face = min(horizontal, [], 2) .* axis_factor - alfa * sdimgm(:, 2);
+  ids = is_rc_girder & any(has_face, 2);
+  lrgirder(ids, j) = rc_face(ids);
 end
 
 % 負値は0に

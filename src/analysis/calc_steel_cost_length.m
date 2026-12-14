@@ -29,22 +29,13 @@ lm.column = vertical;
 ids = c.horizontal > 0;
 lm.column(ids) = sqrt(vertical(ids).^2 + c.horizontal(ids).^2);
 
-% 基礎柱面寸法は候補の柱径から計算する。
+% 基礎柱の幅は候補の柱径から計算する。
 cb = section.column_base;
 idscb2s = section.column.idsec(cb.idsecc);
 cbs = calc_column_base_section(secdim(idscb2s, 1), cb.property, ...
   cb, secmgr.column_base_list);
-Df = zeros(size(secdim, 1) + 1, 1);
-for i = 1:numel(idscb2s)
-  if cbs.Df(i) > 0
-    Df(idscb2s(i) + 1) = cbs.Df(i);
-  end
-end
 g = steel_cost.girder;
-face_x = reshape(Dc(g.idsec_face + 1, 1), size(g.idsec_face));
-face_y = reshape(Dc(g.idsec_face + 1, 2), size(g.idsec_face));
-face_x(g.is_foundation) = Df(g.idsec_face(g.is_foundation) + 1);
-face_y(g.is_foundation) = face_x(g.is_foundation);
+[face_x, face_y] = calc_column_face_dimension(secdim, stype, g, cbs.Df);
 deduct = calc_girder_face_deduct(face_x, face_y, g.cxl, g.angle);
 lm.girder = g.lm - sum(deduct, 2);
 

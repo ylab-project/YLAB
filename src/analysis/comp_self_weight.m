@@ -1,14 +1,14 @@
 function [sw, position_q] = comp_self_weight(A, Asy, Iy, Em, Gm, ...
   lm_weight, lm_lower_extension, lm, lrxm, member_property, msdim, ...
   slab, cxl, cyl, nnode, mejoint, weight_deduct, options, ...
-  member_column, brace_unit_weight, Df_foundation, girder_level, ...
+  member_column, brace_unit_weight, Df_member, girder_level, ...
   girder_isfg, idsup2n, rho_rc_member)
 %comp_self_weight - 自重による等価節点荷重を計算
 %
 %   [sw, position_q] = comp_self_weight(A, Asy, Iy, Em, Gm, lm_weight, ...
 %   lm_lower_extension, lm, lrxm, member_property, msdim, slab, cxl, ...
 %   cyl, nnode, mejoint, weight_deduct, options, member_column, ...
-%   brace_unit_weight, Df_foundation, girder_level, girder_isfg, ...
+%   brace_unit_weight, Df_member, girder_level, girder_isfg, ...
 %   idsup2n, rho_rc_member) は、
 %   柱・梁・ブレースの自重および仕上重量から等価節点荷重とCMQを
 %   計算する。梁は柱面間の分布荷重に対し、両端固定の固定端モーメント
@@ -44,7 +44,8 @@ function [sw, position_q] = comp_self_weight(A, Asy, Iy, Em, Gm, ...
 %     member_column   - 柱部材構造体（BODYのidsplitはFOUNDATION番号）
 %     brace_unit_weight - ブレース単位重量 [nmeb x 1] N/mm
 %                         （BRB: メーカー値, 他: 0）
-%     Df_foundation   - 基礎柱面寸法配列 [nsec×1]（統一断面ID→Df）
+%     Df_member       - 柱脚断面の基礎柱の幅 [nme×1] (mm)
+%                       （柱脚断面のない部材は0）
 %     girder_level    - 梁レベル調整値（下げが負） [nmeg×1]
 %     girder_isfg     - 基礎梁フラグ [nmeg×1]
 %     idsup2n         - 支点節点IDの配列 [nsup×1]
@@ -363,7 +364,6 @@ end
 % --- 基礎柱自重 ---
 % SS7計算編 4.1.2(4): W = gamma_RC * A_B * L_B
 nme_ = length(mtype);
-idm2s_ = member_property.idsec;
 for isup = 1:length(idsup2n)
   in_sup = idsup2n(isup);
   % 支点節点にとりつく柱からDfを取得
@@ -373,7 +373,7 @@ for isup = 1:length(idsup2n)
     if idme2j1(im_) ~= in_sup && idme2j2(im_) ~= in_sup
       continue
     end
-    Df_ = Df_foundation(idm2s_(im_));
+    Df_ = Df_member(im_);
     if Df_ > 0
       im_col_ = im_;
       break

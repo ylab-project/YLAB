@@ -11,7 +11,8 @@ function com = parse_steel_cost(com)
 %     com - 入力部材単位のsteel_costを持つ共通データ
 %       steel_cost.column - 柱の断面番号、標準階高による長さ、水平距離、
 %         柱脚・柱頭で長さを増減する梁の断面番号、仕口長の計算入力
-%       steel_cost.girder - 梁の断面番号、端点間距離、接続柱の断面と回転角
+%       steel_cost.girder - 梁の断面番号、端点間距離、接続柱の断面・
+%         回転角・柱脚断面（自重と共通）
 %       steel_cost.brace  - 鉛直ブレースの断面番号、水平・鉛直距離、
 %         控除する柱と上側の梁の断面番号
 %       steel_cost.hbrace - 水平ブレースの断面番号と端点間距離
@@ -79,8 +80,8 @@ node_std = node;
 node_std.z = node_std.z_standard;
 g.lm = calc_member_length_from_node(node_std, [mg.idnode1 mg.idnode2]);
 g.cxl = com.member.property.cxl(mg.idme, :);
-[g.idsec_face, g.angle, g.is_foundation] = select_column_face( ...
-  com.member, com.section);
+[g.idsec_face, g.angle, g.idseccb_face, g.is_foundation] = ...
+  select_column_face(com.member, com.section, com.support.idnode);
 
 % 鉛直ブレース: 元の接続位置の水平距離と上側梁断面。
 b = struct;

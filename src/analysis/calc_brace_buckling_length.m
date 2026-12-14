@@ -27,8 +27,8 @@ stype_sec = section.property.type;
 idsecg2sec = section.girder.idsec;
 
 % RC柱に取り付く端は柱幅の半分を控除し、他端に近い柱面を端点にする。
-% 柱幅は構面方向の断面寸法（第1列）を柱単位で求め、RC柱以外は控除
-% しないため0にする。
+% 柱幅は実寸法（第1・2列）から構面方向の寸法を柱単位で求め、RC柱以外は
+% 控除しないため0にする。
 member_column = member.column;
 idmc2s = section.column.idsec(member_column.idsecc);
 Dc_col = calc_column_outer_size(secdim(idmc2s, :), stype_sec(idmc2s), 1);

@@ -14,7 +14,7 @@ function [face_deduct_axis, face_deduct_horizontal, axis_factor] = ...
 %     face_dimension_x - 柱の回転前のX方向寸法 [nmeg×n]
 %     face_dimension_y - 柱の回転前のY方向寸法 [nmeg×n]
 %     cxl - 梁軸方向余弦 [nmeg×3]
-%     angle - 各柱の回転角 [nmeg×n] (度、反時計回りが正、既定値0)
+%     angle - 各柱の回転角 [nmeg×n] (度、反時計回りが正)
 %       nは照合する柱の数または左右の梁端数。
 %
 %   出力引数:
@@ -23,9 +23,6 @@ function [face_deduct_axis, face_deduct_horizontal, axis_factor] = ...
 %     axis_factor            - 水平投影長から梁軸長への換算係数 [nmeg×1]
 
 nmeg = size(face_dimension_x, 1);
-if nargin < 4
-  angle = zeros(size(face_dimension_x));
-end
 
 horizontal_norm = sqrt(cxl(:, 1).^2 + cxl(:, 2).^2);
 axis_factor = ones(nmeg, 1);

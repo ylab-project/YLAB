@@ -1,21 +1,21 @@
 function [cxl, cyl, lm, lf, lr] = update_geometry(secdim, node, story, ...
-  section, member, cbs, options, idsup2n)
+  section, member, Df_member, options, idsup2n)
 %update_geometry - 確定済みの座標から部材の幾何量を計算する
 %
 %   [cxl, cyl, lm, lf, lr] = update_geometry(secdim, node, story,
-%     section, member, cbs, options, idsup2n) は、update_frame_dataで
+%     section, member, Df_member, options, idsup2n) は、update_frame_dataで
 %   確定した座標・階高・梁レベルを用い、方向余弦、部材長、
 %   フェイス長および剛域長を計算する。
 %
 %   入力引数:
-%     secdim  - 断面寸法 [nsec×ncol] (mm)
-%     node    - 座標を確定した節点データ構造体
-%     story   - 階高を確定した層データ構造体
-%     section - 断面データ構造体
-%     member  - 分割と梁レベルを確定した部材データ構造体
-%     cbs     - 柱脚断面情報（calc_column_base_sectionの出力）
-%     options - オプション設定構造体
-%     idsup2n - 支点節点ID [nsup×1]（省略時は空配列）
+%     secdim    - 断面寸法 [nsec×ncol] (mm)
+%     node      - 座標を確定した節点データ構造体
+%     story     - 階高を確定した層データ構造体
+%     section   - 断面データ構造体
+%     member    - 分割と梁レベルを確定した部材データ構造体
+%     Df_member - 柱脚断面の基礎柱の幅 [nme×1] (mm)
+%     options   - オプション設定構造体
+%     idsup2n   - 支点節点ID [nsup×1]（省略時は空配列）
 %
 %   出力引数:
 %     cxl - 部材の方向余弦（X方向） [nme×3]
@@ -51,8 +51,6 @@ member_brace = member.brace;
 member_horizontal_brace = member.horizontal_brace;
 
 % ID変換
-idsc2s = section.column.idsec;
-idscb2s = idsc2s(section.column_base.idsecc);
 idsg2s = section.girder.idsec;
 idm2n = [member.property.idnode1 member.property.idnode2];
 idm2s = member.property.idsec;
@@ -85,11 +83,6 @@ idmc2sf2y = idmc2sf2y(idmc2input, :);
 idmc2mf2x = idmc2mf2x(idmc2input, :);
 idmc2mf2y = idmc2mf2y(idmc2input, :);
 idmg2sg = member.girder.idsecg;
-idsec = [0; idmc2s];
-idmg2sfl = reshape(idsec(member_girder.idmec1 + 1), ...
-  size(member_girder.idmec1));
-idmg2sfr = reshape(idsec(member_girder.idmec2 + 1), ...
-  size(member_girder.idmec2));
 
 % 構造階高と接続節点はupdate_frame_dataで確定済み。
 stdh = story.delta_height;
@@ -108,7 +101,6 @@ lm(mtype==PRM.BRACE) = lm_brace;
 lf.girder = zeros(nmeg,2);
 lf.columnx = zeros(nmec,2);
 lf.columny = zeros(nmec,2);
-idmg2n = [member_girder.idnode1 member_girder.idnode2];
 [idmc2sf1x_geo, idmc2sf2x_geo, idmc2sf1y_geo, idmc2sf2y_geo, ...
   idmc2mf1x_geo, idmc2mf2x_geo, idmc2mf1y_geo, idmc2mf2y_geo] = ...
   filter_column_face_girder_direction(member_girder, idmc2sf1x, ...
@@ -117,8 +109,8 @@ idmg2n = [member_girder.idnode1 member_girder.idnode2];
 gcxl = cxl(mtype == PRM.GIRDER, :);
 gcyl = cyl(mtype == PRM.GIRDER, :);
 if options.consider_allowable_stress_at_face
-  lf.girder = comp_face_length_girder(secdim, stype, idmg2sfl, ...
-    idmg2sfr, idscb2s, cbs.Df, gcxl, idmg2n, idsup2n, member);
+  lf.girder = comp_face_length_girder(secdim, stype, Df_member, gcxl, ...
+    idsup2n, member);
   [lf.columnx, lf.columny] = comp_face_length_column(...
     secdim, stdh, member.column_input.idz(idmc2input, :), ...
     member_girder.level, stype, idmc2sf1x_geo, idmc2sf2x_geo, ...
@@ -135,7 +127,6 @@ lr.columnn = zeros(nmec,2);
 if options.consider_rigid_zone
   % 梁外形
   sdimgm = secdim(idsg2s(idmg2sg), 1:4);
-  gdir = member.girder.idir;      % 梁方向
   % 柱剛域
   [lr.columnx, lr.columny] = calc_rigid_zone_column( ...
     secdim, stdh, member_girder.level, mgstype, idmc2mf1x_geo, ...
@@ -158,9 +149,8 @@ if options.consider_rigid_zone
     lr.columnn(mask_n) = rzd.n(mask_n);
   end
   % 梁剛域
-  lr.girder = calc_rigid_zone_girder(mgstype, idmg2sfl, ...
-    idmg2sfr, idscb2s, cbs.Df, sdimgm, secdim, stype, ...
-    gdir, gcxl, idmg2n, idsup2n);
+  lr.girder = calc_rigid_zone_girder(mgstype, sdimgm, secdim, stype, ...
+    Df_member, gcxl, idsup2n, member);
 end
 
 % 分割前の柱全長が剛域なら、分割区間の剛性増大とは区別して停止する。

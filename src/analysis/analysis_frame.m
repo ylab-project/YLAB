@@ -261,11 +261,14 @@ JJ = msprop.JJ;
 Dcb = secdim(idsc2s(column_base.idsecc),1);
 cbs = calc_column_base_section(Dcb, column_base.property, ...
   column_base, column_base_list);
+% 柱脚断面を持つ柱に基礎柱の幅を割り当てる（柱脚断面のない部材は0）。
+Df = [0; cbs.Df];
+Df_member = Df(idm2scb + 1);
 
 %% 部材の幾何量
 % 座標と階高はupdate_frame_dataで確定済み。
 [cxl, cyl, lm, lf, lr] = update_geometry(secdim, node, story, ...
-  section, member, cbs, options, idsup2n);
+  section, member, Df_member, options, idsup2n);
 lrxm = zeros(nme,2);
 lrxm(mtype==PRM.COLUMN,:) = lr.columnx;
 lrxm(mtype==PRM.GIRDER,:) = lr.girder;
@@ -365,21 +368,12 @@ stype_sec = com.section.property.type;
   member_column, member_girder, floor, com.node, stype_sec, ...
   com.section.column.idsec, com.section.girder.idsec, secdim);
 
-%% 基礎柱面寸法の配列（統一断面ID→Df）
-Df_foundation = zeros(size(secdim, 1), 1);
-for icb = 1:length(column_base.idsecc)
-  if cbs.Df(icb) > 0
-    ids_ = idsc2s(column_base.idsecc(icb));
-    Df_foundation(ids_) = cbs.Df(icb);
-  end
-end
-
 %% 通り心と構造心のズレ（通り心まで端の自重用基準点補正量）
 coord_shift = calc_baseline_coord_shift(baseline, com.span);
 
 [lm_girder_weight, weight_deduct] = calc_girder_weight_length( ...
-  member, com.node, member_property.cxl(idmg2m, :), section, ...
-  secdim, Df_foundation, coord_shift);
+  member, com.node, secdim, stype_sec, com.steel_cost.girder, cbs.Df, ...
+  coord_shift);
 
 %% ブレース座屈長（SS7 3.8.1）
 lm_brace_buckling = calc_brace_buckling_length(com, secdim, options);
@@ -414,7 +408,7 @@ if options.consider_self_weight && options.consider_finishing_material
   [sw, position_q] = comp_self_weight(A, Asy, Iy, Em, Gm, lm_weight, ...
     lm_lower_extension, lm, lrxm, member_property, msdim, slab, ...
     cxl, cyl, nnode, mejoint, weight_deduct, options, member_column, ...
-    brace_unit_weight, Df_foundation, member_girder.level, ...
+    brace_unit_weight, Df_member, member_girder.level, ...
     member_girder.isfg, idsup2n, rho_rc_member);
   ar(:,:,1) = ar(:,:,1)+sw.ar;
   M0(:,1)= M0(:,1)+sw.M0;
