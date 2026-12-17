@@ -6,7 +6,8 @@ function [brbsec, repbrbs, id] = findNearestSectionBrb(obj, xvar, ...
 %   idslist, options) は、候補の柱・梁断面を確定して製品を選ぶ。
 %
 %   入力引数:
-%     xvar - 設計変数 [1×nxvar]
+%     obj - 断面の近傍を探索するクラス
+%     xvar - 設計変数（行または列ベクトル）
 %     idslist - 対象のBRB断面リスト番号
 %     options - 座屈長さと断面選定の設定
 %

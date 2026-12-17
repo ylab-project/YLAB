@@ -1,8 +1,9 @@
 function [hsrsec, rephsrs, id] = findNearestSectionHsr(obj, xvar, ...
   idslist, ~)
-%findNearestSectionHsr HSR断面の最近傍選択
+%findNearestSectionHsr - 円形鋼管の断面を選ぶ
+%
 %   [hsrsec, rephsrs, id] = findNearestSectionHsr(obj, xvar, idslist,
-%     options) は、変数値から最近傍のHSR断面を選択します。
+%     options) は、外径と板厚から最も近い円形鋼管の断面を選ぶ。
 %
 %   断面選択アルゴリズム:
 %     1. 完全一致チェック: 目標値（D,t）と候補断面を比較
@@ -16,7 +17,8 @@ function [hsrsec, rephsrs, id] = findNearestSectionHsr(obj, xvar, ...
 %     - HSR断面は一般規格品なので代表断面の概念は不要
 %
 %   入力引数:
-%     xvar      - 設計変数ベクトル [nxvar×1]
+%     obj       - 断面の近傍を探索するクラス
+%     xvar      - 設計変数（行または列ベクトル）
 %     idslist   - 断面リストID (スカラー)
 %     options   - オプション構造体
 %

@@ -1612,9 +1612,9 @@ classdef SectionManager < handle
       %
       %   入力引数:
       %     secmgr       - SectionManagerインスタンス
-      %     xvar         - 設計変数ベクトル [1×nxvar]
+      %     xvar          - 設計変数（行または列ベクトル）
       %     options      - 共通オプション
-      %     initial_guess - 直前の写像結果。省略時は既存処理
+      %     initial_guess - 直前の設計変数と選定断面。省略可能
       %
       %   出力引数:
       %     secdim - 断面寸法配列 [nsec×7]
@@ -1641,7 +1641,7 @@ classdef SectionManager < handle
       %
       %   入力引数:
       %     secmgr - 断面管理オブジェクト
-      %     xvar - 設計変数ベクトル [nxvar×1]（公称値）
+      %     xvar - 設計変数（公称値、行または列ベクトル）
       %     idslist - 断面リストID (スカラー)
       %     options - オプション構造体（tolHgap、tolBgapを含む）
       %
@@ -1666,7 +1666,7 @@ classdef SectionManager < handle
       %
       %   入力引数:
       %     secmgr - 断面管理オブジェクト
-      %     xvar - 設計変数ベクトル [nxvar×1]
+      %     xvar - 設計変数（行または列ベクトル）
       %     idslist - 断面リストID（スカラー）
       %     options - オプション構造体（tolDgap等）
       %
@@ -1691,7 +1691,7 @@ classdef SectionManager < handle
       %
       %   入力引数:
       %     secmgr - 断面管理オブジェクト
-      %     xvar - 設計変数ベクトル [nxvar×1]
+      %     xvar - 設計変数（行または列ベクトル）
       %     idslist - 断面リストID (スカラー)
       %     options - 座屈長さと断面選定の設定
       %

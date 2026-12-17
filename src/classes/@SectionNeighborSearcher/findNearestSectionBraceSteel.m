@@ -8,7 +8,7 @@ function [secbrace, id] = findNearestSectionBraceSteel( ...
 %
 %   入力引数:
 %     obj       - SectionNeighborSearcherインスタンス
-%     xvar      - 設計変数ベクトル [nxvar×1]
+%     xvar      - 設計変数（行または列ベクトル）
 %     idslist   - 断面リストID
 %     is_target - 対象断面の論理配列 [nsec×1]
 %

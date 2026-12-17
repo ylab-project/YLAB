@@ -1,9 +1,11 @@
 function [wfsec, repwfs, id] = findNearestSectionWfs(obj, xvar, ...
-  idslist, options, initial_guess)
+  idslist, options, initial_guess, changed_srep)
 %findNearestSectionWfs - WFS断面の最近傍選択
-%   [wfsec, repwfs, id] = findNearestSectionWfs(obj, xvar,
-%   idslist, options, initial_guess) は、変数値から最近傍のWFS断面を
-%   選択します。initial_guessを省略した場合は既存検索を実行します。
+%
+%   [wfsec, repwfs, id] = findNearestSectionWfs(obj, xvar, idslist,
+%     options, initial_guess, changed_srep) は、対象リストから最近傍の
+%   H形鋼を選ぶ。設計変数に変更のない代表断面には
+%   直前と同じ断面を使う。
 %
 %   断面選択アルゴリズム:
 %     0. 梁せいの目標値: 可変な梁せいは、同じ変数を梁せいに使う
@@ -21,11 +23,13 @@ function [wfsec, repwfs, id] = findNearestSectionWfs(obj, xvar, ...
 %     - repwfs, wfsec: 実寸値（出力）
 %
 %   入力引数:
-%     obj       - SectionNeighborSearcherインスタンス
-%     xvar      - 設計変数ベクトル [nxvar×1]（公称値）
-%     idslist   - 断面リストID (スカラー)
-%     options   - オプション構造体（tolHgap、tolBgapを含む）
-%     initial_guess - 直前の写像結果（.x、.secdim）。省略可能
+%     obj           - 断面の近傍を探索するクラス
+%     xvar          - 設計変数（公称値、行または列ベクトル）
+%     idslist       - 断面リストID (スカラー)
+%     options       - 断面選定の設定（tolHgap、tolBgap）
+%     initial_guess - 直前の設計変数と選定断面（.x、.secdim）。省略可能
+%     changed_srep  - 代表断面を選び直す場合は真 [nsrep×1]。省略可能
+%                     省略時は直前の設計変数があればその値と比較する
 %
 %   出力引数:
 %     wfsec  - WFS断面寸法 [nwfs×5]（実寸値）
@@ -44,22 +48,30 @@ idrepwfs2slist = obj.idMapper_.idSectionList(idrepwfs2sec);
 % 代表断面と設計変数の対応を取得
 idrepwfs2var = obj.idMapper_.idrepwfs2var;
 relevant_idx = find(idrepwfs2slist == idslist);
-use_initial_guess = nargin >= 5 && ~isempty(initial_guess);
-is_unchanged = false(nrepwfs, 1);
-if use_initial_guess
-  var_ids = idrepwfs2var(relevant_idx, 1:4);
-  is_unchanged(relevant_idx) = all( ...
-    xvar(var_ids) == initial_guess.x(var_ids), 2);
+
+% 直接呼び出された場合は、直前の設計変数があれば変更を判定する。
+if nargin < 6
+  changed_srep = [];
+  if nargin >= 5 && ~isempty(initial_guess)
+    changed_srep = obj.getChangedRepresentatives(xvar, initial_guess);
+  end
 end
 
-% 出力を初期化し、不変な代表断面を直前の写像結果からコピー
+% 対象リストの代表断面だけを調べ、変更のない断面は直前の値を使う。
+if isempty(changed_srep)
+  is_unchanged = false(size(relevant_idx));
+else
+  idsrep = obj.idMapper_.idsec2srep(idrepwfs2sec(relevant_idx));
+  is_unchanged = ~changed_srep(idsrep);
+end
+
 repHBnominal = zeros(nrepwfs, 2);
 repHBnominal(relevant_idx, 1:2) = xvar(idrepwfs2var(relevant_idx, 1:2));
 repwfs = zeros(nrepwfs, 5);
 repwfs(relevant_idx, 3:4) = xvar(idrepwfs2var(relevant_idx, 3:4));
 id.slist = zeros(nrepwfs, 1);
 id.section = zeros(nrepwfs, 1);
-unchanged_idx = relevant_idx(is_unchanged(relevant_idx));
+unchanged_idx = relevant_idx(is_unchanged);
 if ~isempty(unchanged_idx)
   initial_rows = idrepwfs2sec(unchanged_idx);
   initial_secdim = initial_guess.secdim(initial_rows, :);
@@ -68,8 +80,8 @@ if ~isempty(unchanged_idx)
   id.section(unchanged_idx) = initial_secdim(:, PRM.MAPPED_SECDIM_SECTION);
 end
 
-% 全代表断面が不変ならカタログを取得せず終了
-changed_idx = relevant_idx(~is_unchanged(relevant_idx));
+% 対象リストに変更がなければ断面を選び直さずに返す。
+changed_idx = relevant_idx(~is_unchanged);
 if isempty(changed_idx)
   wfsec = repwfs(idwfs2repwfs, :);
   id.slist = id.slist(idwfs2repwfs);

@@ -4,13 +4,14 @@ function [secdim, id] = findNearestSection(obj, xvar, options, ...
 %
 %   [secdim, id] = findNearestSection(obj, xvar, options,
 %   initial_guess) は、設計変数から最近傍の規格断面を選択する。
-%   initial_guessを省略した場合は、既存の全検索を実行する。
+%   直前の設計変数と選定断面があれば、選び直す代表断面を一度だけ
+%   求め、リストの選択と各リスト内の断面選択に使う。
 %
 %   入力引数:
 %     obj           - SectionNeighborSearcherインスタンス
-%     xvar          - 設計変数ベクトル [1×nxvar]
+%     xvar          - 設計変数（行または列ベクトル）
 %     options       - 共通オプション
-%     initial_guess - 直前の写像結果（.x、.secdim）。省略可能
+%     initial_guess - 直前の設計変数と選定断面（.x、.secdim）。省略可能
 %                     .brb_length を持つ場合は、断面別の座屈長さ
 %                     [nsec×1] (mm) を固定して製品を選ぶ
 %
@@ -21,20 +22,14 @@ function [secdim, id] = findNearestSection(obj, xvar, options, ...
 if nargin < 4
   initial_guess = [];
 end
-use_initial_guess = ~isempty(initial_guess);
 
 % 初期化
 id_mapper = obj.idMapper_;
 idSectionList = id_mapper.idSectionList;
 nsec = id_mapper.nsec;
 nlist = obj.standardAccessor_.nlist;
-if use_initial_guess
-  changed_variable = xvar(:)' ~= initial_guess.x(:)';
-  changed_srep = false(id_mapper.nsrep, 1);
-  idvar2srep = id_mapper.idvar2srep;
-  for idvar = find(changed_variable)
-    changed_srep(idvar2srep{idvar}) = true;
-  end
+if ~isempty(initial_guess)
+  changed_srep = obj.getChangedRepresentatives(xvar, initial_guess);
   changed_list = false(nlist, 1);
   changed_section = id_mapper.idsrep2sec(changed_srep);
   changed_list_ids = idSectionList(changed_section);
@@ -44,6 +39,7 @@ if use_initial_guess
   id.slist = secdim(:, PRM.MAPPED_SECDIM_SLIST);
   id.section = secdim(:, PRM.MAPPED_SECDIM_SECTION);
 else
+  changed_srep = [];
   changed_list = true(nlist, 1);
   secdim = obj.dimension_;
   id.slist = zeros(nsec, 1);
@@ -69,7 +65,7 @@ for idslist = 1:nlist
     case PRM.WFS
       is_target_wfs = (idwfs2slist == idslist);
       [secwfs, ~, id_temp] = obj.findNearestSectionWfs( ...
-        xvar, idslist, options, initial_guess);
+        xvar, idslist, options, initial_guess, changed_srep);
       secdim(is_target, 1:5) = secwfs(is_target_wfs, :);
       id.slist(is_target) = id_temp.slist(is_target_wfs);
       id.section(is_target) = id_temp.section(is_target_wfs);
@@ -77,7 +73,7 @@ for idslist = 1:nlist
     case PRM.HSS
       is_target_hss = (idhss2slist == idslist);
       [sechss, ~, id_temp] = obj.findNearestSectionHss( ...
-        xvar, idslist, options, initial_guess);
+        xvar, idslist, options, initial_guess, changed_srep);
       secdim(is_target, 1:3) = sechss(is_target_hss, 1:3);
       id.slist(is_target) = id_temp.slist(is_target_hss);
       id.section(is_target) = id_temp.section(is_target_hss);
