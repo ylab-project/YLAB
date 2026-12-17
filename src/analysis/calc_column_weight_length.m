@@ -8,11 +8,10 @@ function [lm_weight, lm_lower_extension] = calc_column_weight_length( ...
 %   idsecc2sec, idsecg2sec, secdim) は、柱の自重・仕上重量に
 %   用いる部材長と、柱脚節点より下に延びる長さを計算する。
 %
-%   SS7計算編4.1.2の梁天端間の長さを、標準階高、節点移動、
-%   梁レベルから求める。最下層や下層に柱がない箇所では、
-%   柱と同じ構造種別の梁せいを加え、その分を柱脚節点より下に
-%   延びる長さとして返す。一本部材の指定がある梁の中間箇所に
-%   柱頭が接続する場合は梁下面までとする。
+%   SS7計算編4.1.2の梁天端間の長さを標準階高と節点移動、梁レベル
+%   から求める。下階に同じ構造種別の柱がなければ、RC柱はRC梁の
+%   下面まで、S柱はS梁だけが取り付くときにその下面まで延ばす。
+%   一本部材の中間では柱脚を延ばさず、柱頭は通し梁の下面までとする。
 %   ブレース分割柱の柱脚節点・梁面は基礎梁内の下側要素から採る。
 %
 %   入力引数:
@@ -71,28 +70,17 @@ for ic = 1:nmec
 end
 lm_weight = lm_weight + max_glv2 - max_glv1;
 
-% 最下層・下層柱抜けでは、通し梁の中間端以外の梁せいを加える。
-% 加えた梁せい分は柱脚節点より下に延びる長さであり、最下層でも
-% 下層柱抜けでもその重量の全量を柱脚節点へ配分する（SS7の
-% 節点重量表で確認）。
-is_first_story = member_column.idstory == min(member_column.idstory);
-is_lower_column_missing = ~is_first_story & ~ismember(idmc2nbase, ...
-  idmc2n2) & ctype ~= PRM.COLUMN_FOR_BRACE_FOUNDATION;
-is_intermediate = is_intermediate_connection(idmc2nbase, idg1, ...
-  member_girder);
-ids = idg1 > 0 & reshape(is_steel_g(idg1 + 1), size(idg1)) == ...
-  is_steel_c & ~is_intermediate & (is_first_story | ...
-  is_lower_column_missing);
-lm_lower_extension = max(reshape(Hg(idg1 + 1), size(idg1)) .* ids, [], 2);
-lm_weight = lm_weight + lm_lower_extension;
+% 積算と同じ条件で梁を選び、加算分の全量を柱脚節点へ配分する。
+ids = is_column_base_girder(idmc2nbase, idmc2n2, is_steel_c, idg1, ...
+  is_steel_g, member_girder);
+glv(1) = 0;
+Hlower = reshape(Hg(idg1 + 1) - glv(idg1 + 1), size(idg1)) + max_glv1;
+lm_lower_extension = max(Hlower .* ids, [], 2);
 
-% 柱頭は同じ構造種別の通し梁の中間箇所では梁せいを控除する。
-is_intermediate = is_intermediate_connection(idmc2n2, idg2, member_girder);
-ids = idg2 > 0 & reshape(is_steel_g(idg2 + 1), size(idg2)) == ...
-  is_steel_c & is_intermediate;
-[found, column] = max(ids, [], 2);
-idg = idg2(sub2ind(size(idg2), (1:nmec)', column));
-lm_weight = lm_weight - Hg(idg + 1) .* found;
+% 柱頭は、一本部材の中間に当たる梁のうち最も低い下面までとする。
+ids = is_intermediate_connection(idmc2n2, idg2, member_girder);
+Hupper = reshape(Hg(idg2 + 1) - glv(idg2 + 1), size(idg2)) + max_glv2;
+lm_weight = lm_weight + lm_lower_extension - max(Hupper .* ids, [], 2);
 
 % 斜め柱の水平移動を反映し、基礎梁内の分割要素は自重対象外とする。
 dx = node.x(idmc2n2) - node.x(idmc2n1);

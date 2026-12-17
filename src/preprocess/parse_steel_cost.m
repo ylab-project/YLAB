@@ -11,8 +11,8 @@ function com = parse_steel_cost(com)
 %     com - 入力部材単位のsteel_costを持つ共通データ
 %       steel_cost.column - 柱の断面番号、標準階高による長さ、水平距離、
 %         柱脚・柱頭で長さを増減する梁の断面番号、仕口長の計算入力
-%       steel_cost.girder - 梁の断面番号、端点間距離、接続柱の断面・
-%         回転角・柱脚断面（自重と共通）
+%       steel_cost.girder - 梁の断面番号、端点間距離、S梁の積算と
+%         RC梁の自重に使う接続柱の断面・回転角・柱脚断面
 %       steel_cost.brace  - 鉛直ブレースの断面番号、水平・鉛直距離、
 %         控除する柱と上側の梁の断面番号
 %       steel_cost.hbrace - 水平ブレースの断面番号と端点間距離
@@ -52,26 +52,27 @@ glv2 = max(reshape(glv(idg2 + 1), size(idg2)), [], 2);
 glv1(~any(idg1, 2)) = 0;
 glv2(~any(idg2, 2)) = 0;
 c.lm = c.lm + glv2 - glv1;
-steel = [false; stype(idg) ~= PRM.RCRS];
-first = mc.idstory == min(mc.idstory);
-lower_missing = ~ismember(mc.idnode1, mc.idnode2);
-through1 = is_intermediate_connection(mc.idnode1, idg1, mg);
-through2 = is_intermediate_connection(mc.idnode2, idg2, mg);
-ids = idg1 > 0 & reshape(steel(idg1 + 1), size(idg1)) == ...
-  (stype(idc) ~= PRM.RCRS) & ~through1 & (first | lower_missing);
-idsec = [0; idg];
-c.idsec_lower = reshape(idsec(idg1 + 1), size(idg1));
-c.idsec_lower(~ids) = 0;
-ids = idg2 > 0 & reshape(steel(idg2 + 1), size(idg2)) == ...
-  (stype(idc) ~= PRM.RCRS) & through2;
-[found, index] = max(ids, [], 2);
-c.idsec_upper = idsec(idg2(sub2ind(size(idg2), (1:numel(idc))', ...
-  index)) + 1);
-c.idsec_upper(~found) = 0;
-% 通し柱の入力部材の組と元の端部条件は帳票にも共用する。
+is_steel_g = [false; stype(idg) ~= PRM.RCRS];
+is_steel_c = stype(idc) ~= PRM.RCRS;
+ids = is_column_base_girder(mc.idnode1, mc.idnode2, is_steel_c, idg1, ...
+  is_steel_g, mg);
+% 柱脚の延長と仕口部は同じ梁から求める。
+idg1(~ids) = 0;
+c.joint_bottom = prepare_joint(idg1, idg, level, glv1, mc, com);
+
+% 柱頭が一本部材の中間にある場合、直交方向を含めてS梁を優先する。
+% 上階がRC柱だけのS柱では、RC梁だけが取り付くときも下面まで。
+steel = reshape(is_steel_g(idg2 + 1), size(idg2));
+is_intermediate = is_intermediate_connection(mc.idnode2, idg2, mg);
+is_target = is_steel_c & ~any(steel, 2) & ismember(mc.idnode2, ...
+  mc.idnode1(~is_steel_c)) & ~ismember(mc.idnode2, mc.idnode1(is_steel_c));
+is_target = is_target | any(is_intermediate, 2);
+ids = idg2 > 0 & (steel | ~any(steel, 2));
+c.joint_top = prepare_joint(idg2, idg, level, glv2, mc, com);
+% 梁レベルは共用し、控除する梁と仕口長を求める梁を分ける。
+c.idsec_upper = c.joint_top.idsec .* (is_target & ids);
+c.joint_top.idsec(is_target | ~steel) = 0;
 c.idmec = com.nominal.column.idmec;
-c.joint_bottom = prepare_joint(idg1, idg, level, mc, com);
-c.joint_top = prepare_joint(idg2, idg, level, mc, com);
 
 % 梁: 標準系の端点距離と控除する柱断面を固定する。
 g = struct;
@@ -120,16 +121,17 @@ com.steel_cost = struct('column', c, 'girder', g, 'brace', b, 'hbrace', h);
 return
 end
 
-function joint = prepare_joint(idg, idsecg, level, column, com)
-%prepare_joint - 仕口長に使う梁の断面・高さ・投影係数を準備する
+function joint = prepare_joint(idg, idsecg, level, max_glv, column, com)
+%prepare_joint - 柱端の長さに使う梁の断面・高さ・投影係数を準備する
 %
-%   joint = prepare_joint(idg, idsecg, level, column, com) は、
-%   梁せいを変更しても不変の接続と投影係数を返す。
+%   joint = prepare_joint(idg, idsecg, level, max_glv, column, com) は、
+%   柱の基準長を測った最も高い梁天端からの高低差と接続を返す。
 %
 %   入力引数:
 %     idg - 柱端の接続梁番号
 %     idsecg - 梁から断面への対応
 %     level - 梁レベル (mm)
+%     max_glv - 柱端ごとの最も高い梁天端のレベル (mm)
 %     column - 入力柱の標準系方向余弦
 %     com - 梁の標準系方向余弦を持つ共通データ
 %
@@ -139,7 +141,7 @@ function joint = prepare_joint(idg, idsecg, level, column, com)
 ids = [0; idsecg];
 joint.idsec = reshape(ids(idg + 1), size(idg));
 glv = [0; level];
-joint.level = reshape(glv(idg + 1), size(idg));
+joint.level = reshape(glv(idg + 1), size(idg)) - max_glv;
 cxl = com.member.property.cxl(com.member.girder.idme, :);
 factor = [0; calc_girder_vertical_depth_projection( ...
   ones(numel(idsecg), 1), cxl)];

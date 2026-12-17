@@ -36,16 +36,24 @@ idsec_col = cost.column.idsec;
 idmat_col = cost.column.idmat;
 jt = cost.column.joint_top;
 jb = cost.column.joint_bottom;
-has_column_below = ismember(com.member.column_input.idnode1, ...
-  com.member.column_input.idnode2);
+% S梁とRC梁が混在するときは長さが0でも柱脚の行を出す。
+% 一本部材の中間では他方向に通常のS梁があっても行を省く。
+ci = com.member.column_input;
+mg = com.member.girder;
+is_steel_c = stype(com.steel_cost.column.idsec) ~= PRM.RCRS;
+is_steel_g = stype(com.steel_cost.girder.idsec) ~= PRM.RCRS;
+output_jb = ~ismember(ci.idnode1, ci.idnode2(is_steel_c)) & ...
+  ~ismember(ci.idnode1, [mg.idnode1(mg.isthrough(:, 1)); ...
+  mg.idnode2(mg.isthrough(:, 2))]) & ismember(ci.idnode1, ...
+  [mg.idnode1(is_steel_g); mg.idnode2(is_steel_g)]);
 
 % nominal_column の最下階メンバーから位置情報を取得
 % （通し柱は chain 最下階に集約。各層独立柱は chain 長さ 1）
 ic_bottom_all = idmec(:, 1);
 nc_idfloor = column.idfloor(ic_bottom_all);
-nc_idx_b = com.node.idx(com.member.column_input.idnode1(ic_bottom_all));
-nc_idy_b = com.node.idy(com.member.column_input.idnode1(ic_bottom_all));
-nc_idz_b = com.member.column_input.idz(ic_bottom_all, 1);
+nc_idx_b = com.node.idx(ci.idnode1(ic_bottom_all));
+nc_idy_b = com.node.idy(ci.idnode1(ic_bottom_all));
+nc_idz_b = ci.idz(ic_bottom_all, 1);
 
 % (ifl, iy, ix, iz) 位置 → nominal_column インデックスのバケット
 % （5重ループ内の線形検索を回避し O(nnc + nfl*nbly*nblx*nblz) に削減）
@@ -88,22 +96,15 @@ for i = 1:nfl
           [type_name, dim_str, mat_name] = format_steel_cost_section( ...
             stype_, secdim(is, :), secmgr, material, idmat_col(ic_bottom));
 
-          % 仕口部(柱脚)の出力判定: chain 最下階の柱脚
-          % 下階に柱がある場合、柱脚仕口は下階柱の柱頭で計上される
-          output_jb = jb(ic_bottom) > 0 && ~has_column_below(ic_bottom);
-
           % 柱本体: chain 全メンバー長の合計 − 端部仕口部
           % 中間階の仕口部は本体長に含める（SS7 互換）
           % X・Y両方向が柱頭ピンの場合も仕口長さを柱本体に含める
           L_jt = jt(ic_top);
-          if all(com.member.column_input.joint(ic_top, [2, 4]) == PRM.PIN)
+          if all(ci.joint(ic_top, [2, 4]) == PRM.PIN)
             L_jt = 0;
           end
           L_chain_total = sum(lm_cost(chain_ics));
-          L_body = L_chain_total - L_jt;
-          if output_jb
-            L_body = L_body - jb(ic_bottom);
-          end
+          L_body = L_chain_total - L_jt - jb(ic_bottom);
           W_body = sum(cost.column.weight(chain_ics)) ...
             - Am(ic_bottom) * (L_chain_total - L_body) * PRM.RHOS * 1e-9;
 
@@ -125,8 +126,8 @@ for i = 1:nfl
             joint_part_label = '';
           end
 
-          % 仕口部(柱脚): chain 最下階に下階柱がないとき
-          if output_jb
+          % 最下階の柱脚にS梁があり、下階のS柱も通し梁の中間もない場合。
+          if output_jb(ic_bottom)
             W_jb = Am(ic_bottom) * jb(ic_bottom) * PRM.RHOS * 1e-9;
             irow = write_body_row(irow, joint_part_label, '柱脚', ...
               jb(ic_bottom), W_jb);
@@ -172,6 +173,7 @@ return
     body{irow_out, 11} = sprintf('%.2f', uw);
     body{irow_out, 12} = sprintf('%.3f', L_mm * 1e-3);
     body{irow_out, 13} = sprintf('%.3f', W_t);
+
     return
   end
 end

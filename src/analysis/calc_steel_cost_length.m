@@ -23,8 +23,13 @@ stype = secmgr.idsec2stype;
 Hg = [0; calc_girder_section_depth(secdim, stype, (1:size(secdim, 1))')];
 Dc = [0 0; calc_column_outer_size(secdim, stype, 3)];
 c = steel_cost.column;
-Hlower = max(reshape(Hg(c.idsec_lower + 1), size(c.idsec_lower)), [], 2);
-vertical = c.lm + Hlower - Hg(c.idsec_upper + 1);
+% 梁天端の高低差を含め、候補断面ごとに最も低い梁下面までを測る。
+idsec = c.joint_bottom.idsec;
+Hlower = reshape(Hg(idsec + 1), size(idsec)) - c.joint_bottom.level;
+Hupper = reshape(Hg(c.idsec_upper + 1), size(c.idsec_upper)) ...
+  - c.joint_top.level;
+vertical = c.lm + max(Hlower .* (idsec > 0), [], 2) ...
+  - max(Hupper .* (c.idsec_upper > 0), [], 2);
 lm.column = vertical;
 ids = c.horizontal > 0;
 lm.column(ids) = sqrt(vertical(ids).^2 + c.horizontal(ids).^2);
@@ -35,7 +40,7 @@ idscb2s = section.column.idsec(cb.idsecc);
 cbs = calc_column_base_section(secdim(idscb2s, 1), cb.property, ...
   cb, secmgr.column_base_list);
 g = steel_cost.girder;
-[face_x, face_y] = calc_column_face_dimension(secdim, stype, g, cbs.Df);
+[face_x, face_y] = calc_column_face_dimension(Dc, g, cbs.Df);
 deduct = calc_girder_face_deduct(face_x, face_y, g.cxl, g.angle);
 lm.girder = g.lm - sum(deduct, 2);
 

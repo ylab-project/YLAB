@@ -1,10 +1,11 @@
 function [idsec_face, angle, idseccb_face, is_foundation] = ...
   select_column_face(member, section, idsup2n)
-%select_column_face - 自重と積算で梁端から控除する柱を選ぶ
+%select_column_face - S梁の積算とRC梁の自重で控除する柱面を選ぶ
 %
 %   [idsec_face, angle, idseccb_face, is_foundation] =
 %     select_column_face(member, section, idsup2n) は、
-%   S梁では最初のS柱、RC梁では最初の接続柱を下層優先で選ぶ。
+%   梁と同じ構造種別の柱を優先し、同種の柱が複数あれば下階から
+%   順に選ぶ。異種の柱だけが取り付く場合も下階から順に選ぶ。
 %   通し梁の中間端では柱面を控除しない。
 %
 %   入力引数:
@@ -37,7 +38,8 @@ idseccb_face = zeros(numel(idg), 2);
 is_foundation = false(numel(idg), 2);
 for j = 1:2
   face = faces{j};
-  ids = face > 0 & (~is_steel_g | reshape(steel(face + 1), size(face)));
+  ids = face > 0 & reshape(steel(face + 1), size(face)) == is_steel_g;
+  ids = ids | (face > 0 & ~any(ids, 2));
   [found, column] = max(ids, [], 2);
   selected = face(sub2ind(size(face), (1:numel(idg))', column));
   selected(~found | mg.isthrough(:, j)) = 0;
