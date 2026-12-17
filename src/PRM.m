@@ -220,6 +220,11 @@ classdef PRM
       PRM.WFS_TW PRM.WFS_TF PRM.HSS_D PRM.HSS_T ...
       PRM.HSR_D PRM.HSR_T PRM.BRB_V1 PRM.BRB_V2];
 
+    %% enumerateNeighborとgetNeighborで近傍を列挙できる変数タイプ
+    VTYPE_SET_NEIGHBOR = [PRM.WFS_H PRM.WFS_B ...
+      PRM.WFS_TW PRM.WFS_TF PRM.HSS_D PRM.HSS_T ...
+      PRM.BRB_V1 PRM.BRB_V2];
+
     %% UB種別
     UB400 = 101400
     UB490 = 101490

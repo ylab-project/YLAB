@@ -45,10 +45,13 @@ secmgr.createSectionStandardAccessor(secList, idMapper, idphase);
 secmgr.createPropertyCalculator(secList, material, ...
   com.section.property.idmaterial);
 
-% 探索する変数だけに入力上下限を適用し、検定では指定断面を使う。
+% OPTの可変寸法にだけ上下限を適用し、CHECKでは指定断面を使う。
+% 種別0の上下限は他の変数の候補まで範囲外にするため除く。
+% 近傍を列挙しない円形鋼管柱の外径・板厚も上下限の対象に含める。
 lb = com.design.variable.lb;
 ub = com.design.variable.ub;
-is_target = strcmp(options.exemode, 'OPT') & com.design.variable.isvar;
+is_target = strcmp(options.exemode, 'OPT') & com.design.variable.isvar ...
+  & ismember(com.design.variable.type, PRM.VTYPE_SET_BOUNDS);
 lb(~is_target) = NaN;
 ub(~is_target) = NaN;
 secmgr.createConstraintValidator(secList, secmgr.standardAccessor, ...
@@ -65,6 +68,7 @@ secmgr.createNeighborSearcher(com.Hgap.idvar, com.Hgap.idsec, options, ...
 
 % 全構成要素の生成後に現在フェーズ用検索配列を初期化
 secmgr.idphase = idphase;
+
 return
 end
 
