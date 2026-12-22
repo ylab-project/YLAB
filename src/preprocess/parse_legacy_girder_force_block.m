@@ -3,8 +3,9 @@ function element_force = parse_legacy_girder_force_block( ...
 %parse_legacy_girder_force_block - 従来梁要素荷重を梁の区間へ対応付ける
 %
 %   element_force = parse_legacy_girder_force_block(element_force, com)
-%   は、配置指定から梁を検索し、分割梁の継続行を各区間へ適用する。
-%   荷重の長さ比による再配分は行わない。
+%   は、分割梁の2区間に続けて入力した荷重を順に割り当てる。
+%   荷重を取り落とさないよう、指定位置に梁がない行と、未分割の梁に
+%   継続を指定した行はエラーとする。
 %
 %   入力引数:
 %     element_force - 正規化した配置指定・継続順・荷重値のテーブル
@@ -29,18 +30,26 @@ idmgs = find_idgirder_from_idxyz(idx, idy, idz, member_girder, ...
 % 分割梁の継続行は入力順に区間へ割り当て、入力値をそのまま残す。
 idme = zeros(n, 1);
 for i = 1:n
-  if i > 1 && is_continued(i-1)
+  if idme(i) > 0
     continue
   end
   ids = nonzeros(idmgs(i, :));
-  if numel(ids) > 1 && any(idsplit(ids) > 0)
+  if isempty(ids)
+    throw_err('Input', 'GirderForceNoTarget', element_force.csv_row(i), ...
+      strjoin(element_force.selector(i, :), '/'));
+  end
+  k = find(idsplit(ids) > 0, 1);
+  if numel(ids) > 1 && ~isempty(k)
     if ~is_continued(i)
-      error('分割梁に継続列がありません（行%d）', i);
+      error('分割梁に継続列がありません（CSV %d行）', ...
+        element_force.csv_row(i));
     end
-    idmeg_all = build_split_group(idmgs(i, :), idsplit);
-    assert(length(idmeg_all) == 2, '継続行ペア処理は2分割梁のみ対応');
-    idme(i:i+1) = idmg2m(idmeg_all(1:2));
-  elseif ~isempty(ids)
+    % 2区間の梁番号は、通り順で先の区間が小さい。
+    idme(i:i+1) = idmg2m(sort([ids(k); idsplit(ids(k))]));
+  elseif is_continued(i)
+    throw_err('Input', 'GirderForceContNotSplit', ...
+      element_force.csv_row(i));
+  else
     idme(i) = idmg2m(ids(1));
   end
 end
@@ -56,31 +65,6 @@ wusage = zeros(n, 1);
 wtype = zeros(n, 1);
 element_force = addvars(element_force, M0y, M0z, quarter, wclass, ...
   wusage, wtype, 'After', 'M0');
-element_force = element_force(idme > 0, :);
-
-return
-end
-
-
-function idmeg_all = build_split_group(idmgs_row, idsplit)
-%build_split_group - idsplitチェーンから分割梁グループを構築
-%
-%   idmeg_all = build_split_group(idmgs_row, idsplit) は、
-%   idmgs_row内のidsplit>0の部材からidsplitを辿り、
-%   分割梁グループを通り順（昇順）で返す。
-%
-%   入力引数:
-%     idmgs_row - 梁番号の行ベクトル [1×m]
-%     idsplit   - idsplit配列 [全梁数×1]
-%
-%   出力引数:
-%     idmeg_all - 分割梁グループ [1×k]（昇順）
-
-ids = idmgs_row(idmgs_row > 0);
-% idsplit>0の部材を起点にする
-start = ids(idsplit(ids) > 0);
-ig1 = start(1);
-idmeg_all = sort([ig1, idsplit(ig1)]);
 
 return
 end

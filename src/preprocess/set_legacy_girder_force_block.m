@@ -12,10 +12,9 @@ function element_force = set_legacy_girder_force_block(dbc, com)
 %   出力引数:
 %     element_force - 未解決の配置指定と荷重値を持つテーブル
 
-data = dbc.get_data_block('梁要素荷重');
+[data, csv_row] = dbc.get_data_block('梁要素荷重');
 n = size(data, 1);
-csv_row = dbc.origrows(dbc.get_data_block_rows('梁要素荷重'));
-[is_continued, data] = read_continuation_flag(data, n);
+[is_continued, data] = read_continuation_flag(data, csv_row);
 selector = cell(n, 4);
 ilc = zeros(n, 1);
 ar = zeros(n, 12);
@@ -36,23 +35,23 @@ element_force = table(selector, is_continued, ilc, ar, M0, ...
 return
 end
 
-function [is_continued, data] = read_continuation_flag(data, n)
+function [is_continued, data] = read_continuation_flag(data, csv_row)
 %read_continuation_flag - 継続フラグの読み取りと基本検証
 %
-%   [is_continued, data] = read_continuation_flag(data, n) は、
+%   [is_continued, data] = read_continuation_flag(data, csv_row) は、
 %   梁要素荷重データの19列目から継続フラグを読み取り、
 %   基本検証と継続行の列1-5補完を行う。
 %
 %   入力引数:
-%     data - 梁要素荷重のcell配列 [n×mc]
-%     n    - データ行数
+%     data    - 梁要素荷重のcell配列 [n×mc]
+%     csv_row - 各行の元CSV行番号 [n×1]
 %
 %   出力引数:
 %     is_continued - 継続フラグ [n×1 logical]
 %     data         - 列1-5補完後のcell配列
 
 % 19列目の読み取り（省略時はfalse）
-mc = size(data, 2);
+[n, mc] = size(data);
 is_continued = false(n, 1);
 if mc >= 19
   is_continued = matches(string(data(:, 19)), 'T');
@@ -62,13 +61,13 @@ end
 for i = 1:n
   if ~is_continued(i), continue, end
   if i == n
-    throw_warn('Input', 'GirderForceContLastRow', i);
+    throw_warn('Input', 'GirderForceContLastRow', csv_row(i));
     is_continued(i) = false;
     continue
   end
   % 継続行の列1-5は空欄が仕様。非空なら警告
   if any(~ismissing(string(data(i+1, 1:5))))
-    throw_warn('Input', 'GirderForceContRowNotEmpty', i+1);
+    throw_warn('Input', 'GirderForceContRowNotEmpty', csv_row(i+1));
   end
 end
 
