@@ -156,9 +156,6 @@ com.ncgsr = length(com.cgsr.idnode);
 com.column_bracing = countup_column_bracing_topology(com);
 com.girder_bracing = countup_girder_bracing_topology(com);
 
-%% 上下階関係
-com.Dgap = table2struct(countup_column_gapjoint(com), 'ToScalar', true);
-
 return
 end
 

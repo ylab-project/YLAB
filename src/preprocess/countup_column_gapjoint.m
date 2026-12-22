@@ -12,6 +12,7 @@ function gapjoint = countup_column_gapjoint(com)
 %   入力引数:
 %     com - 共通オブジェクト (struct)
 %             member.column, section.column, node, exclusion を参照
+%             member.column はブレースの取り付き位置で分割する前の柱
 %
 %   出力引数:
 %     gapjoint - 柱外径差ペアテーブル (table)
