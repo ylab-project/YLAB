@@ -1,6 +1,6 @@
-function br_stif = precompute_brace_stiffness(A, ...
-  cxl, cyl, lm, Em, JJ, Gm, xr, yr, idn2df, idm2n1, ...
-  idm2n2, mtype, stype, idm2s, is_tension_only, factor_J)
+function br_stif = precompute_brace_stiffness(A, cxl, cyl, lm, Em, ...
+  JJ, Gm, xr, yr, idn2df, idm2n1, idm2n2, mtype, stype, idm2s, ...
+  is_tension_only, factor_J)
 %precompute_brace_stiffness - 全ブレース剛性の事前計算
 %
 %   br_stif = precompute_brace_stiffness(...) は、
@@ -28,6 +28,7 @@ function br_stif = precompute_brace_stiffness(A, ...
 %     br_stif - 構造体配列 [nbr×1]
 %       im    - 全体部材番号
 %       ke    - 全体座標系剛性行列 [12×12]
+%       ke_abs - 剛床変換前の各寄与の絶対値和 [12×12]
 %       tt    - トラス変換行列 [2×12]
 %       kn    - 軸剛性 EA/L [N/mm]
 %       ndi   - 自由度番号 [1×12]
@@ -39,7 +40,7 @@ id_br = find(is_brace);
 nbr = length(id_br);
 
 if nbr == 0
-  br_stif = struct('im', {}, 'ke', {}, 'tt', {}, ...
+  br_stif = struct('im', {}, 'ke', {}, 'ke_abs', {}, 'tt', {}, ...
     'kn', {}, 'ndi', {}, 'is_tb', {});
   return
 end
@@ -54,9 +55,8 @@ czl = cross(cxl, cyl, 2);
 z = zeros(3, 3);
 
 % 構造体配列の初期化
-br_stif(nbr) = struct('im', 0, 'ke', zeros(12), ...
-  'tt', zeros(2, 12), 'kn', 0, 'ndi', zeros(1, 12), ...
-  'is_tb', false);
+br_stif(nbr) = struct('im', 0, 'ke', zeros(12), 'ke_abs', zeros(12), ...
+  'tt', zeros(2, 12), 'kn', 0, 'ndi', zeros(1, 12), 'is_tb', false);
 
 % 捩り剛性増減率（0 は STIFF_IGNORE_FACTOR に置換、数値問題回避）
 J_fac = factor_J;
@@ -77,20 +77,15 @@ for idx = 1:nbr
 
   % 剛床変換
   in1 = idm2n1(im); in2 = idm2n2(im);
-  tg = eye(12);
-  tg(1, 6) = -yr(in1);
-  tg(2, 6) = xr(in1);
-  tg(7, 12) = -yr(in2);
-  tg(8, 12) = xr(in2);
-  ke = tg' * ke * tg;
+  [ke, br_stif(idx).ke_abs] = calc_diaphragm_transform(ke, ...
+    xr([in1 in2]), yr([in1 in2]));
 
-  % 軸力回復用2x12変換行列
+  % 軸力回復用2x12変換行列（剛床変換を含む）
   t = cxl(im, :);
   tt = zeros(2, 12);
   tt(1, 1:3) = t;
   tt(2, 7:9) = t;
-  tt(1, 6) = t(1)*(-yr(in1)) + t(2)*xr(in1);
-  tt(2, 12) = t(1)*(-yr(in2)) + t(2)*xr(in2);
+  tt = tt * calc_diaphragm_matrix(xr([in1 in2]), yr([in1 in2]));
 
   br_stif(idx).im = im;
   br_stif(idx).ke = ke;

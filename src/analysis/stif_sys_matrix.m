@@ -1,13 +1,12 @@
-function ksmat = stif_sys_matrix(A, Asy, Asz, Iy, Iz, JJ, ...
+function [ksmat, k_abs] = stif_sys_matrix(A, Asy, Asz, Iy, Iz, JJ, ...
   cxl, cyl, lm, Em, Gm, xr, yr, lrxm, lrym, lrnm, mtype, idn2df, ...
-  idf2n, idm2n1, idm2n2, joint, ndf, nbw, flag, br_stif, ...
-  hstiff_type, factor_J)
+  idm2n1, idm2n2, joint, ndf, nbw, flag, br_stif, hstiff_type, factor_J)
 %stif_sys_matrix - 全体剛性行列の組立（帯行列形式）
 %
-%   ksmat = stif_sys_matrix(A, Asy, Asz, Iy, Iz, JJ, cxl, cyl, lm, ...
-%     Em, Gm, xr, yr, lrxm, lrym, lrnm, mtype, idn2df, idf2n, ...
+%   [ksmat, k_abs] = stif_sys_matrix(A, Asy, Asz, Iy, Iz, JJ, ...
+%     cxl, cyl, lm, Em, Gm, xr, yr, lrxm, lrym, lrnm, mtype, idn2df, ...
 %     idm2n1, idm2n2, joint, ndf, nbw, flag, br_stif, ...
-%     hstiff_type, factor_J) は、各部材の要素剛性行列を組立て全体剛性
+%     hstiff_type, factor_J) は、部材剛性を組み立て、全体剛性
 %   行列を帯行列形式で返す。梁はstif_beam_matrix、ブレースは br_stif
 %   事前計算 ke を用いる。
 %
@@ -22,7 +21,6 @@ function ksmat = stif_sys_matrix(A, Asy, Asz, Iy, Iz, JJ, ...
 %     lrnm        - 材軸方向剛域長 [nm×2]
 %     mtype       - 部材種別 [nm×1]（PRM.GIRDER等）
 %     idn2df      - 節点→自由度番号 [nnode×6]
-%     idf2n       - 自由度→節点番号 [ndf×2]
 %     idm2n1,idm2n2 - 部材両端節点番号 [nm×1]
 %     joint       - 両端の回転剛性 [nm×4] (N.mm/rad)
 %     ndf         - 全自由度数
@@ -34,6 +32,7 @@ function ksmat = stif_sys_matrix(A, Asy, Asz, Iy, Iz, JJ, ...
 %
 %   出力引数:
 %     ksmat - 全体剛性行列（帯行列形式）[ndf×nbw]
+%     k_abs - 各対角項に加わる寄与の絶対値和 [ndf×1]
 %
 %   備考:
 %     - hstiff_type は梁のみ（mtype==PRM.GIRDER）に適用し、柱は通常値。
@@ -45,6 +44,7 @@ function ksmat = stif_sys_matrix(A, Asy, Asz, Iy, Iz, JJ, ...
 % 計算の準備
 nm = length(A);
 ksmat = zeros(ndf,nbw);
+k_abs = zeros(ndf,1);
 czl = cross(cxl, cyl, 2);
 z = zeros(3,3);
 xrm = [xr(idm2n1) xr(idm2n2)];
@@ -82,6 +82,7 @@ for im = 1:nm
     % ブレース: 事前計算済みkeを使用
     bidx = br_im_map(im);
     ke = br_stif(bidx).ke;
+    ke_abs = br_stif(bidx).ke_abs;
     ndi = br_stif(bidx).ndi;
   else
     % 梁要素
@@ -118,19 +119,17 @@ for im = 1:nm
     % 自由度番号
     ndi = [idn2df(idm2n1(im),:) idn2df(idm2n2(im),:)];
 
-    % 剛床を考慮した変換行列
-    tg = eye(12);
-    tg(1,6) = -yrm(im,1);
-    tg(2,6) = xrm(im,1);
-    tg(7,12) = -yrm(im,2);
-    tg(8,12) = xrm(im,2);
-    ke = tg'*ke*tg;
+    [ke, ke_abs] = calc_diaphragm_transform(ke, xrm(im,:), yrm(im,:));
   end
 
   % 剛性行列の重ね合わせ
   for i = 1:12
     for j = 1:12
       k = ndi(j)-ndi(i);
+      % 両端で同じ番号を使う場合は、両端間の項も対角に集まる。
+      if k == 0
+        k_abs(ndi(i)) = k_abs(ndi(i)) + ke_abs(i,j);
+      end
       if k>=0
         k = k+1;
         ksmat(ndi(i),k) = ksmat(ndi(i),k)+ke(i,j);
@@ -138,9 +137,6 @@ for im = 1:nm
     end
   end
 end
-
-% ダミー自由度の処理
-ksmat(idf2n(:,1)==0, 1) = 1.d6;
 
 return
 end

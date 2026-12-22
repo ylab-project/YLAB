@@ -1,15 +1,16 @@
-function rvec = reaction_force(ilcset, dnode, frvec, rvec, sks, ...
+function rvec = reaction_force(ilcset, dnode, fvec_uplift, rvec, sks, ...
   idn2df, idsup2n, issupfixed)
 %reaction_force - 支点ばね力を考慮した反力を算出
 %
-%   rvec = reaction_force(ilcset, dnode, frvec, rvec, sks, ...
-%     idn2df, idsup2n, issupfixed) は、指定荷重ケースの節点外力から
-%   支点ばね力を差し引き、拘束自由度の反力を更新する。
+%   rvec = reaction_force(ilcset, dnode, fvec_uplift, rvec, sks, ...
+%     idn2df, idsup2n, issupfixed) は、指定荷重ケースの支点ばね力から
+%   拘束自由度の反力を更新する。鉛直ばねを解除した支点では、長期反力を
+%   打ち消す力が反力となる。支点に直接加わる外力はばね力に含まれる。
 %
 %   入力引数:
 %     ilcset - 更新する荷重ケース番号
 %     dnode - 節点変位 [nnode×6×nlc]
-%     frvec - 補正済み節点外力 [ndf×nlc]
+%     fvec_uplift - 浮き上がりの補正力 [ndf×nlc]（浮き上がりがなければ0）
 %     rvec - 更新前の支点反力 [6*nsup×nlc]
 %     sks - 支点ばね対角値 [6*nsup×nlc]
 %     idn2df - 節点→自由度変換 [nnode×6]
@@ -30,7 +31,7 @@ for ilc = ilcset
     for k = 1:6
       if issupfixed(isup, k)
         mk = m1 + k;
-        rvec(mk, ilc) = frvec(idf(k), ilc) - sks(mk, ilc) ...
+        rvec(mk, ilc) = fvec_uplift(idf(k), ilc) - sks(mk, ilc) ...
           * dnode(in, k, ilc);
       end
     end

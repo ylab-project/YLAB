@@ -128,14 +128,8 @@ for im = targetset(:)'
     ke = tr' * ke * tr;
   end
 
-  tg = eye(12);
-  tg(1,6) = -yr_(im,1);
-  tg(2,6) =  xr_(im,1);
-  tg(7,12) = -yr_(im,2);
-  tg(8,12) =  xr_(im,2);
-
   ke_cache{im} = ke;
-  tg_cache{im} = tg;
+  tg_cache{im} = calc_diaphragm_matrix(xr_(im,:), yr_(im,:));
   t_cache{im} = t_local;
   ndi_cache{im} = [idnode2jf(idme2j1(im), :), idnode2jf(idme2j2(im), :)];
 end

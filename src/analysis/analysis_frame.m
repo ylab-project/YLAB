@@ -2,8 +2,8 @@ function [msprop, dvec, dnode, felement, ignored_moment, ...
   stn, stcn, Mc, C, vix, viy, rvec, rs, dfn, rvec0, rs0, ...
   rs_analysis0, Mc0, dfn0, state, sw, lf, lr, lmem, lnm, ...
   lbnm, Iy0, Iz0, gphiI, gphiAs, gphiAn, cphiI, cbs, baseline, ...
-  node, story, floor, Cng, Cnc, nomgc, Fs, isSNsec, joint_stiff] = ...
-  analysis_frame(secdim, com, options)
+  node, story, floor, Cng, Cnc, nomgc, Fs, isSNsec, joint_stiff, ...
+  recovery] = analysis_frame(secdim, com, options)
 %analysis_frame - 骨組のマトリクス解析本体（剛性組立・変位・応力算定）
 %
 %   [msprop, ...] = analysis_frame(secdim, com, options) は、
@@ -66,6 +66,7 @@ function [msprop, dvec, dnode, felement, ignored_moment, ...
 %     isSNsec  - SN材の断面 [nsec×1]
 %     joint_stiff - 柱の端部の回転剛性 [nmec×4] (N.mm/rad)
 %       柱脚の自動計算は選定した柱脚断面の回転剛性に置き換える
+%     recovery - MINRESで復旧したケースと反復回、相対残差、切替理由
 %
 %   備考:
 %     - 引張ブレース・支点浮き上がりが無い場合は Fast path を使用する。
@@ -131,6 +132,7 @@ jdof = com.node.dof;
 is_through_girder = com.member.girder.isthrough;
 lbng = com.nominal.girder.stiffening_lb;
 lcdir = com.loadcase.dir;
+loadcase_names = com.loadcase.name;
 section = com.section;
 member = com.member;
 member_column = com.member.column;
@@ -427,10 +429,12 @@ end
 % fnode は重心作用とみなし偏心 Mz 非加算、他は偏心 Mz 加算
 sw_f_lc = zeros(nnode, 6, nlc);
 sw_f_lc(:, :, 1) = sw.f;
-fnode_dof = node_to_dof_vec(fnode, node, story, ndf, false);
-rest_dof = node_to_dof_vec(faddnode - felement - sw_f_lc, ...
-  node, story, ndf, true);
+[fnode_dof, fnode_abs] = node_to_dof_vec(fnode, node, story, ndf, ...
+  false, abs(fnode));
+[rest_dof, rest_abs] = node_to_dof_vec(faddnode - felement - sw_f_lc, ...
+  node, story, ndf, true, abs(faddnode) + abs(felement) + abs(sw_f_lc));
 fvec = fnode_dof + rest_dof;
+f_abs = fnode_abs + rest_abs;
 
 %% 計算条件
 flag = struct("consider_shear_deformation", ...
@@ -478,75 +482,77 @@ end
 
 %% 剛性行列の作成
 hstiff_type = options.girder_horizontal_stiffness_type;
-ksmat0 = stif_sys_matrix(An, Asy, Asz, Iy, Iz, JJ, cxl, cyl, ...
-  lm_stiff, Em, Gm, xr, yr, lrxm, lrym, lrnm, mtype, ...
-  idn2df, idf2n, idm2n1, idm2n2, mejoint, ndf, nbw, flag, ...
-  br_stif, hstiff_type, factor_J);
-[ksmat0, fvec, ignored_moment] = ...
-  regularize_inactive_rotational_dofs(ksmat0, fvec, ...
-  idf2n, idn2df, idsup2n, isfixedsup);
-% 無視モーメントの警告は結果の出力時に warn_result_diagnostics で発行する
+[ksmat0, k_abs] = stif_sys_matrix(An, Asy, Asz, Iy, Iz, JJ, cxl, cyl, ...
+  lm_stiff, Em, Gm, xr, yr, lrxm, lrym, lrnm, mtype, idn2df, ...
+  idm2n1, idm2n2, mejoint, ndf, nbw, flag, br_stif, hstiff_type, factor_J);
+% 圧縮ブレースの除去で相殺する項も含めて許容値を決める。
+k_tol = PRM.TOL_DOF_ROUNDOFF * k_abs;
+
+%% 支点を含む初期剛性で無視するモーメントを判定
+% 圧縮ブレースの除去で後から剛性を失った場合には消去しない。
+isuplifted = false(nsup, nlc);
+[ksmat_init, sks] = add_sup_stif(ksmat0, xr, yr, idsup2n, ...
+  isfixedsup, isuplifted(:,1), idn2df);
+[fvec, f_abs, ignored_moment] = ignore_inactive_rotational_moments( ...
+  ksmat_init, k_tol, fvec, f_abs, idf2n, nnode);
 
 %% 初期化
-isuplifted = false(nsup, nlc);
 if has_tension_brace
   iscompressed = false(ntb, nlc);
 end
 dvec = zeros(ndf, nlc);
 dnode = zeros(nnode,6,nlc);
-sks = zeros(ns6, nlc);
-% rs = zeros(nme, 12, nlc);
-frvec = zeros(ndf, nlc);
+sks = repmat(sks, 1, nlc);
+% 反力の計算に使う浮き上がりの補正力。浮き上がらない支点では0のまま。
+fvec_uplift = zeros(ndf, nlc);
 rvec = zeros(ns6, nlc);
 
 %% 解析ループ
 if ~options.consider_foundation_uplift && ~has_tension_brace
   %% Fast path: 浮き上がり・引張ブレースなし
   ilcset_ = 1:nlc;
-  isuplifted_ = false(nsup, 1);
-  [ksmat, sks] = add_sup_stif(ksmat0, xr, yr, idsup2n, ...
-    isfixedsup, isuplifted_, idn2df);
-  dvec = eqsoln(ksmat, fvec, nbw, ndf);
-  sks = repmat(sks, 1, nlc);
+  ksmat = regularize_inactive_dofs(ksmat_init, k_tol, fvec, f_abs, ...
+    idf2n, loadcase_names, node);
+  [dvec, recovery] = eqsoln(ksmat, fvec, loadcase_names, 0);
   dnode = trans_dvec2dnode(ilcset_, dnode, dvec);
-  rvec = reaction_force(ilcset_, dnode, frvec, rvec, sks, ...
+  rvec = reaction_force(ilcset_, dnode, fvec_uplift, rvec, sks, ...
     idn2df, idsup2n, isfixedsup);
 else
-  %% === 統合収束ループ（G+P + 地震） ===
+  %% 圧縮ブレースの除去と浮き上がりの反復
+  % 初回は各ケースとも全ブレースと支点を含む同じ行列を使う。
+  history = cell(iter_max,nlc);
   for ilc = 1:nlc
+    ksmat = ksmat_init;
     for iter = 1:iter_max
-      % TB剛性減算（共通）
-      if has_tension_brace && any(iscompressed(:, ilc))
-        ksmat = subtract_brace_stiffness(ksmat0, br_stif, ...
-          id_tb, iscompressed(:, ilc));
-      else
+      if iter > 1
         ksmat = ksmat0;
-      end
-      % 支点剛性（共通）
-      [ksmat, sks(:,ilc)] = add_sup_stif(ksmat, xr, ...
-        yr, idsup2n, isfixedsup, isuplifted(:,ilc), idn2df);
-      % 外力ベクトル（G+P/地震で分岐）
-      if ilc == 1
-        frvec_ilc_ = fvec(:, 1);
-      else
-        if options.consider_foundation_uplift
-          frvec_ilc_ = uplift_force_case(idn2df, idsup2n, ...
-            isfixedsup, rvec, fvec(:,ilc), isuplifted(:,ilc));
-        else
-          frvec_ilc_ = fvec(:, ilc);
+        if has_tension_brace && any(iscompressed(:,ilc))
+          ksmat = subtract_brace_stiffness(ksmat0, br_stif, ...
+            id_tb, iscompressed(:,ilc));
         end
-        % G+P外力補正
-        if has_tension_brace && any(iscompressed(:, ilc))
-          frvec_ilc_ = frvec_ilc_ + calc_tb_gp_force( ...
-            br_stif, id_tb, dvec(:, 1), iscompressed(:, ilc), ...
-            iscompressed(:, 1));
-        end
+        [ksmat, sks(:,ilc)] = add_sup_stif(ksmat, xr, yr, idsup2n, ...
+          isfixedsup, isuplifted(:,ilc), idn2df);
       end
-      % 反復解析中に生じた無荷重の孤立水平自由度を固定する
-      ksmat = regularize_inactive_horizontal_dofs(ksmat, ...
-        frvec_ilc_, idf2n);
-      % 変位計算
-      dvec(:,ilc) = eqsoln(ksmat, frvec_ilc_, nbw, ndf);
+      % 補正は毎回元の外力と絶対値和から計算し直す。
+      fvec_ilc_ = fvec(:,ilc);
+      f_abs_ilc = f_abs(:,ilc);
+      if any(isuplifted(:,ilc))
+        fvec_uplift(:,ilc) = uplift_force_case(idn2df, idsup2n, ...
+          isfixedsup, rvec, isuplifted(:,ilc), ndf);
+        fvec_ilc_ = fvec_ilc_ + fvec_uplift(:,ilc);
+        f_abs_ilc = f_abs_ilc + abs(fvec_uplift(:,ilc));
+      end
+      if ilc > 1 && has_tension_brace && any(iscompressed(:,ilc))
+        [f_tb, f_tb_abs] = calc_tb_gp_force(br_stif, id_tb, dvec(:,1), ...
+          iscompressed(:,ilc), iscompressed(:,1));
+        fvec_ilc_ = fvec_ilc_ + f_tb;
+        f_abs_ilc = f_abs_ilc + f_tb_abs;
+      end
+      % 数値上の拘束は現在の荷重ケースの今回の反復だけに加える。
+      ksmat = regularize_inactive_dofs(ksmat, k_tol, fvec_ilc_, ...
+        f_abs_ilc, idf2n, loadcase_names(ilc), node);
+      [dvec(:,ilc), history{iter,ilc}] = eqsoln(ksmat, fvec_ilc_, ...
+        loadcase_names(ilc), iter);
       % 収束判定
       converged_ = true;
       % TB圧縮判定
@@ -583,24 +589,15 @@ else
     % G+P後処理（ilc=1完了時のみ）
     if ilc == 1
       dnode = trans_dvec2dnode(1, dnode, dvec);
-      rvec = reaction_force(1, dnode, frvec, rvec, sks, ...
+      rvec = reaction_force(1, dnode, fvec_uplift, rvec, sks, ...
         idn2df, idsup2n, isfixedsup);
-      if options.consider_foundation_uplift
-        frvec = uplift_force(idn2df, idsup2n, isfixedsup, ...
-          rvec, fvec, isuplifted);
-      else
-        frvec = fvec;
-      end
     end
   end
+  recovery = [history{:}];
 
-  %% 全ケース完了後: frvec, dnode, rvec確定
-  if options.consider_foundation_uplift
-    frvec = uplift_force(idn2df, idsup2n, isfixedsup, ...
-      rvec, fvec, isuplifted);
-  end
+  %% 全ケース完了後: dnode, rvec確定
   dnode = trans_dvec2dnode(2:nlc, dnode, dvec);
-  rvec = reaction_force(2:nlc, dnode, frvec, rvec, sks, ...
+  rvec = reaction_force(2:nlc, dnode, fvec_uplift, rvec, sks, ...
     idn2df, idsup2n, isfixedsup);
 end
 
@@ -730,6 +727,9 @@ lm_buckling = lm;
 lm_buckling(mtype==PRM.BRACE) = lm_brace_buckling;
 lmem = struct('stiff', lm_stiff, 'buckling', lm_buckling, ...
   'weight', lm_weight);
+
+return
+
 % -------------------------------------------------------------------------
   function dnode = trans_dvec2dnode(ilcset, dnode, dvec)
   %trans_dvec2dnode - 解ベクトルから節点変位への変換（剛床考慮）
@@ -759,6 +759,7 @@ lmem = struct('stiff', lm_stiff, 'buckling', lm_buckling, ...
         end
       end
     end
+
     return
   end
 end

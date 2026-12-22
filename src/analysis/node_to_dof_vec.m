@@ -1,27 +1,23 @@
-function fvec = node_to_dof_vec(f_raw, node, story, ndf, apply_eccentric)
-%node_to_dof_vec - (nnode, 6, nlc) 節点荷重を (ndf, nlc) DOF ベクトルへ変換
+function [fvec, f_abs] = node_to_dof_vec(f_raw, node, story, ndf, ...
+  apply_eccentric, f_raw_abs)
+%node_to_dof_vec - 節点荷重を自由度番号ごとに合算する
 %
-% 各節点の DOF マップ node.dof を介して DOF に値を集約する。
-% 剛床節点の PX / PY / MZ は共有 DOF であるため、自動的に代表節点
-% DOF に合算される。apply_eccentric が true のときは、剛床節点の
-% 水平力 (fx, fy) による重心まわりの偏心モーメント fx*(-yr)+fy*xr
-% を代表節点 MZ DOF に加算する。節点荷重 fnode は重心作用とみなし
-% 偏心モーメントを計算しない慣例があるため、その場合は false を指定。
+%   [fvec, f_abs] = node_to_dof_vec(f_raw, node, story, ndf, ...
+%     apply_eccentric, f_raw_abs) は、剛床の偏心を考慮して外力を
+%   集め、同じ自由度に加わる各項の絶対値も別に合算する。
 %
-% Inputs:
-%   f_raw           - 節点荷重配列 (nnode, 6, nlc)
-%                     第2軸 = [PX, PY, PZ, MX, MY, MZ]
-%   node            - 節点情報構造体 (.dof, .xr, .yr, .idstory)
-%   story           - 層情報構造体 (.isrigid)
-%   ndf             - 全体自由度数
-%   apply_eccentric - 偏心 Mz を加算するか（省略時 true）
+%   入力引数:
+%     f_raw - 節点荷重 [nnode×6×nlc]（PX、PY、PZ、MX、MY、MZ）
+%             力はN、モーメントはN.mm
+%     node - 自由度番号dof、重心からの距離xrとyr (mm)、層番号idstory
+%     story - 各層の剛床仮定isrigid
+%     ndf - 自由度数
+%     apply_eccentric - 偏心を考慮する場合はtrue
+%     f_raw_abs - 節点ごとの各項の絶対値和 [nnode×6×nlc]
 %
-% Outputs:
-%   fvec  - DOF ベクトル (ndf, nlc)
-
-if nargin < 5
-  apply_eccentric = true;
-end
+%   出力引数:
+%     fvec - 自由度別の外力 [ndf×nlc]
+%     f_abs - 集約前の各項の絶対値和 [ndf×nlc]
 
 nnode = size(f_raw, 1);
 nlc = size(f_raw, 3);
@@ -47,6 +43,16 @@ for ilc = 1:nlc
     end
   end
 end
+
+% 符号付きの外力は上記の加算順を保ち、絶対値和は一括集計する。
+if apply_eccentric
+  ids = find(idstory > 0);
+  ids = ids(isrigid(idstory(ids)));
+  f_raw_abs(ids,6,:) = f_raw_abs(ids,6,:) ...
+    + abs(yr(ids)).*f_raw_abs(ids,1,:) + abs(xr(ids)).*f_raw_abs(ids,2,:);
+end
+S = sparse(idn2df(:), (1:6*nnode)', 1, ndf, 6*nnode);
+f_abs = S * reshape(f_raw_abs, [], nlc);
 
 return
 end

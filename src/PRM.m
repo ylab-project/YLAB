@@ -102,7 +102,11 @@ classdef PRM
     TOL_FORCE_N = 1000;   % 力・軸力判定用許容差 [N]
     TOL_LENGTH_MM = 1e-6; % 長さの丸め誤差の許容差 [mm]
     TOL_IGNORED_MOMENT_NMM = 1e-6  % 無視モーメント警告 [N.mm]
-    TOL_STIFF_UNSTABLE = 1e-6  % 不安定自由度判定用剛性許容差
+    % 剛性・外力の相殺前の絶対値和に乗じる丸め誤差の許容比
+    TOL_DOF_ROUNDOFF = 100 * eps
+    % 尺度調整後のMINRESと元の釣り合い式の相対残差
+    TOL_MINRES = 1e-8
+    MAX_ITER_MINRES = 200  % 初回と残差補正のそれぞれの反復上限
 
     %% 節点種別
     SUPPORT = 100         % 支点節点
@@ -246,10 +250,8 @@ classdef PRM
     %% 剛性低減係数
     % 剛性組立で「剛性 0」相当を表現する微小値（完全 0 は数値問題）
     STIFF_IGNORE_FACTOR = 1e-6
-    % 孤立回転自由度をθ=0とする数値上の対角剛性 [N.mm/rad]
-    STIFF_ROTATIONAL_DOF_REGULARIZATION = 1e10
-    % 無荷重の孤立水平自由度を変位0とする対角剛性 [N/mm]
-    STIFF_HORIZONTAL_DOF_REGULARIZATION = 1e10
+    % 無荷重の孤立自由度の対角剛性 [N/mm, N.mm/rad]
+    STIFF_DOF_REGULARIZATION = 1e10
 
     %% 支点浮き上がり（SS7計算編 5.6）
     % 浮き上がり判定の数値許容差 [N]（支点鉛直ばね力、上向き正）

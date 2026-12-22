@@ -74,7 +74,8 @@ xvar = xvar(:);                               % 設計変数を列ベクトル�
   Mc, C, vix, viy, rvec, rs, dfn, rvec0, rs0, rs_analysis0, ...
   Mc0, dfn0, state, sw, lf, lr, lmem, lnm, lb, Iy, Iz, gphiI, ...
   gphiAs, gphiAn, cphiI, cbs, baseline, node, story, floor, Cng, Cnc, ...
-  nomgc, Fs, isSNsec, joint_stiff] = analysis_frame(secdim, com, options);
+  nomgc, Fs, isSNsec, joint_stiff, recovery] = analysis_frame( ...
+  secdim, com, options);
 lm = lmem.stiff;
 lm_weight = lmem.weight;
 
@@ -514,6 +515,7 @@ result.viy = viy;
 result.cgsr = cgsr;
 result.sw = sw;
 result.ignored_moment = ignored_moment;
+result.minres = recovery;
 sw_f_lc = zeros(com.nnode,6,com.nlc);
 sw_f_lc(:,:,1) = sw.f;
 faddnode_report = com.faddnode - com.faddnode_report_excl;

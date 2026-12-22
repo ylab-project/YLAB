@@ -1,10 +1,22 @@
 function [idnode2df, idnode2ind, idstory2noderep, xr, yr, ndf, ...
   idf2node, story_isrigid] = countup_node2df(com)
-% idnode2df   <- idnjf  : 節点番号から自由度番号への変換
-% idnode2ind  <- njdp   : 節点番号から独立節点番号への変換
-% idnoderep   <- njr    : 剛床の代表節点番号
-% xr : 重心からのx方向距離
-% yr : 重心からのy方向距離
+%countup_node2df - 節点と自由度番号の対応を求める
+%
+%   [idnode2df, idnode2ind, idstory2noderep, xr, yr, ndf, ...
+%     idf2node, story_isrigid] = countup_node2df(com) は、剛床の
+%   共有自由度と節点の同一化を反映する。
+%
+%   入力引数:
+%     com - 節点と層の情報
+%
+%   出力引数:
+%     idnode2df - 節点の6成分に対応する自由度番号
+%     idnode2ind - 剛床の代表節点番号。独立節点は自分自身
+%     idstory2noderep - 層ごとの剛床の代表節点番号
+%     xr, yr - 剛床重心からの距離 [mm]
+%     ndf - 未使用番号を含む自由度数
+%     idf2node - 自由度ごとの節点番号と成分。未使用番号は0
+%     story_isrigid - 各層の剛床仮定の有無
 
 % 共通定数
 nnode = com.nnode;
@@ -14,17 +26,12 @@ nstory = com.nstory;
 node = com.node;
 story = com.story;
 story_isrigid = story.isrigid;
-% flex_diaphragm = com.flex_diaphragm;
-% isflex = false(1,nnode);
-% isflex(flex_diaphragm.idnode) = true;
 
 % 剛床の代表節点
 idnode2ind = (1:nnode)';
 idstory2noderep = nan(nstory,1);
-id = 0;
 for is=1:nstory
   if story_isrigid(is)
-    id = id+1;
     ttt = find(node.idz==story.idz(is)&node.type==PRM.NODE_STANDARD);
     if isempty(ttt)
       % 剛床に属する節点がない
@@ -68,8 +75,6 @@ end
 % 重心からの節点距離
 xr = zeros(nnode,1);
 yr = zeros(nnode,1);
-% xr = node.x;
-% yr = node.y;
 for i = 1:nnode
   if node.type(i) ~= PRM.NODE_STANDARD
     continue
@@ -87,20 +92,15 @@ for i = 1:nnode
   end
 end
 
-% 自由度から節点番号への変換
+% 移動元の番号は対応表に残さない。剛床で共有する3成分は
+% 同じ自由度を持つ節点の番号順にかかわらず剛床の代表節点を使う。
 idf2node = zeros(ndf,2);
-for in=1:nnode
+for in = find(node.idrep == 0)'
   idf = idnode2df(in,:);
-  for j=1:6
-    idf2node(idf(j),1) = in;
-    idf2node(idf(j),2) = j;
-  end
+  idf2node(idf,1) = in;
+  idf2node(idf,2) = (1:6)';
+  idf2node(idf([1 2 6]),1) = idnode2ind(in);
 end
 
-% 剛床代表節点への置き換え
-for in=1:nnode
-  idf = idnode2df(in,[1 2 6]);
-  idf2node(idf,1) = idnode2ind(in);
-end
 return
 end

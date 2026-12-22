@@ -1,10 +1,9 @@
-function f = calc_tb_gp_force(br_stif, id_tb, dvec_gp, ...
+function [f, f_abs] = calc_tb_gp_force(br_stif, id_tb, dvec_gp, ...
   iscompressed_ilc, iscompressed_gp)
 %calc_tb_gp_force - 圧縮TBのG+P外力計算
 %
-%   f = calc_tb_gp_force(br_stif, id_tb,
-%     dvec_gp, iscompressed_ilc,
-%     iscompressed_gp) は、
+%   [f, f_abs] = calc_tb_gp_force(br_stif, id_tb, dvec_gp, ...
+%     iscompressed_ilc, iscompressed_gp) は、
 %   地震ケースで圧縮除去されたブレースの
 %   G+P節点力を外力として返す。
 %
@@ -17,6 +16,7 @@ function f = calc_tb_gp_force(br_stif, id_tb, dvec_gp, ...
 %
 %   出力引数:
 %     f - G+P外力ベクトル [ndf×1]
+%     f_abs - 積ごとの絶対値和 [ndf×1]
 %
 %   備考:
 %     - 当該ケースで圧縮かつG+P非圧縮のTBのみ
@@ -25,6 +25,7 @@ function f = calc_tb_gp_force(br_stif, id_tb, dvec_gp, ...
 
 ndf = length(dvec_gp);
 f = zeros(ndf, 1);
+f_abs = zeros(ndf, 1);
 ntb_ = length(id_tb);
 
 for itb = 1:ntb_
@@ -36,7 +37,16 @@ for itb = 1:ntb_
   end
   idx_ = id_tb(itb);
   ndi_ = br_stif(idx_).ndi;
-  f(ndi_) = f(ndi_) + br_stif(idx_).ke * dvec_gp(ndi_);
+  % 剛床上で両端に同じ番号があるときも両方の節点力を加える。
+  ke = br_stif(idx_).ke;
+  d = dvec_gp(ndi_);
+  force = ke * d;
+  force_abs = abs(ke) * abs(d);
+  for j = 1:numel(ndi_)
+    i = ndi_(j);
+    f(i) = f(i) + force(j);
+    f_abs(i) = f_abs(i) + force_abs(j);
+  end
 end
 
 return
