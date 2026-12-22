@@ -61,7 +61,8 @@ for i = 1:numel(idb)
   L = com.node.z(in2) - com.node.z(in1);
   % RC柱はSS7でも分割されず、元の柱脚にブレースが取り付く。
   is_rc = com.member.property.section_type(mc.idme(ic)) == PRM.RCRS;
-  if 0 < a && a < L && ~is_rc
+  % 柱端との差が丸め誤差だけなら分割せず、極端に短い区間を作らない。
+  if PRM.TOL_LENGTH_MM < a && a < L - PRM.TOL_LENGTH_MM && ~is_rc
     z(ic) = ztop;
   end
 end

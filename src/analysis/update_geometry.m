@@ -153,15 +153,21 @@ if options.consider_rigid_zone
     Df_member, gcxl, idsup2n, member);
 end
 
+% 分割した柱の下側区間（base）と上側区間（top）
+nmc = numel(member.column_input.idnode1);
+ic_top = find(member_column.type(1:nmc) == PRM.COLUMN_FOR_BRACE_BODY);
+ic_base = member_column.idsplit(ic_top);
+lm_base = lm(member_column.idme(ic_base));
+lm_top = lm(member_column.idme(ic_top));
+
 % 分割前の柱全長が剛域なら、分割区間の剛性増大とは区別して停止する。
 % SS7計算編5.2.2のNo.X0203に対応する形状確定時の入力条件。
-nmc = numel(member.column_input.idnode1);
+% 丸め誤差の扱いはanalysis_frameの分割区間の判定とそろえる。
 L = lm(member_column.idme(1:nmc));
-ids = find(member_column.type(1:nmc) == PRM.COLUMN_FOR_BRACE_BODY);
-L(ids) = L(ids) + lm(member_column.idme(member_column.idsplit(ids)));
+L(ic_top) = lm_base + lm_top;
 names = {'columnx', 'columny', 'columnn'};
 for i = 1:numel(names)
-  ic = find(sum(lr.(names{i})(1:nmc, :), 2) >= L, 1);
+  ic = find(sum(lr.(names{i})(1:nmc, :), 2) >= L-PRM.TOL_LENGTH_MM, 1);
   if ~isempty(ic)
     directions = {'X', 'Y', '材軸'};
     throw_err('Geometry', 'ColumnFullyRigid', ic, ...
@@ -170,28 +176,41 @@ for i = 1:numel(names)
   end
 end
 
-% 元の柱の剛域と区間の重なりを配分し、残りを上側へ引き継ぐ。
-ids = find(member_column.type ~= PRM.COLUMN_STANDARD);
-ci = member.column_input;
-for ic = ids'
-  ipc = idmc2input(ic);
-  % 区間端の位置は分割節点と同じ高さ比で柱軸上の長さに換算し、
-  % 斜め柱でも剛域長と同じ軸方向の尺度で重なりを取る
-  zbase = node.z(ci.idnode1(ipc));
-  dz = node.z(ci.idnode2(ipc)) - zbase;
-  s = (node.z(member_column.idnode1(ic)) - zbase) / dz * L(ipc);
-  t = (node.z(member_column.idnode2(ic)) - zbase) / dz * L(ipc);
-  % X・Y・軸剛域とX・Yフェイスを同じ区間の重なりで配分する
-  r = [lr.columnx(ic, :); lr.columny(ic, :); lr.columnn(ic, :); ...
-    lf.columnx(ic, :); lf.columny(ic, :)];
-  r(:, 1) = max(0, min(t, r(:, 1)) - s);
-  r(:, 2) = max(0, t - max(s, L(ipc) - r(:, 2)));
-  lr.columnx(ic, :) = r(1, :);
-  lr.columny(ic, :) = r(2, :);
-  lr.columnn(ic, :) = r(3, :);
-  lf.columnx(ic, :) = r(4, :);
-  lf.columny(ic, :) = r(5, :);
+% 元の柱の剛域長とフェイス長を、柱端に近い区間から順に配分する。
+for i = 1:numel(names)
+  lr.(names{i}) = calc_split_end_length(lr.(names{i}), ic_base, ic_top, ...
+    lm_base, lm_top);
 end
+lf.columnx = calc_split_end_length(lf.columnx, ic_base, ic_top, ...
+  lm_base, lm_top);
+lf.columny = calc_split_end_length(lf.columny, ic_base, ic_top, ...
+  lm_base, lm_top);
+
+return
+end
+
+function len = calc_split_end_length(len, ic_base, ic_top, lm_base, lm_top)
+%calc_split_end_length - 柱端からの長さを分割した区間へ配分する
+%
+%   len = calc_split_end_length(len, ic_base, ic_top, lm_base,
+%     lm_top) は、元の柱の剛域長またはフェイス長を端部の区間に割り当て、
+%   区間の部材長を超える分を隣の区間へ渡す。部材長は柱軸方向の長さ
+%   なので、斜め柱も同じ式で配分できる。
+%
+%   入力引数:
+%     len     - 柱脚側・柱頭側の長さ [nmec×2] (mm)
+%               （分割した柱では、両区間とも元の柱の値）
+%     ic_base - 下側区間の柱番号 [n×1]
+%     ic_top  - 上側区間の柱番号 [n×1]
+%     lm_base - 下側区間の部材長 [n×1] (mm)
+%     lm_top  - 上側区間の部材長 [n×1] (mm)
+%
+%   出力引数:
+%     len - 区間へ配分した長さ [nmec×2] (mm)
+
+r = len(ic_top, :);
+len(ic_base, :) = max(0, min(lm_base, [r(:, 1), r(:, 2) - lm_top]));
+len(ic_top, :) = max(0, min(lm_top, [r(:, 1) - lm_base, r(:, 2)]));
 
 return
 end

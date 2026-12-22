@@ -278,9 +278,10 @@ lrnm = zeros(nme,2);
 lrnm(mtype==PRM.COLUMN,:) = lr.columnn;
 
 %% 分割部材の剛域・断面性能修正
-isrigid_xm = sum(lrxm,2)>=lm;
-isrigid_ym = sum(lrym,2)>=lm;
-isrigid_nm = sum(lrnm,2)>=lm;
+% 剛域長と部材長の計算で生じる丸め誤差を可撓長さとして扱わない。
+isrigid_xm = sum(lrxm,2)>=lm-PRM.TOL_LENGTH_MM;
+isrigid_ym = sum(lrym,2)>=lm-PRM.TOL_LENGTH_MM;
+isrigid_nm = sum(lrnm,2)>=lm-PRM.TOL_LENGTH_MM;
 lrxm(isrigid_xm, :) = 0;
 lrym(isrigid_ym, :) = 0;
 lrnm(isrigid_nm, :) = 0;

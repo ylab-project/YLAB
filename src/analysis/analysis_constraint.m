@@ -147,9 +147,11 @@ if do_stress_eval
   lm_bk_y(mtype==PRM.BRACE) = lmem.buckling(mtype==PRM.BRACE);
   if options.column_member_length_type == 1
     lm_bk_x(mtype==PRM.COLUMN) = calc_column_buckling_segment_length( ...
-      com.nominal.column, lm(mtype==PRM.COLUMN), lr.columnx);
+      com.nominal.column, lm(mtype==PRM.COLUMN), lr.columnx, ...
+      com.member.column.idsplit);
     lm_bk_y(mtype==PRM.COLUMN) = calc_column_buckling_segment_length( ...
-      com.nominal.column, lm(mtype==PRM.COLUMN), lr.columny);
+      com.nominal.column, lm(mtype==PRM.COLUMN), lr.columny, ...
+      com.member.column.idsplit);
   end
 
   % 許容応力度比計算
