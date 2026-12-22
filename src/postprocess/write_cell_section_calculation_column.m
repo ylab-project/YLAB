@@ -61,6 +61,13 @@ lambdaz = result.lambdaz;
 ration = abs(result.ration);
 lfcx = result.lf.columnx;
 lfcy = result.lf.columny;
+% 柱全体のフェイス長。ブレース分割柱では両区間に配分済みの値を合計する
+idsplit = column.idsplit;
+is_split = idsplit > 0;
+lfcx_ = lfcx;
+lfcy_ = lfcy;
+lfcx_(is_split,:) = lfcx(is_split,:) + lfcx(idsplit(is_split),:);
+lfcy_(is_split,:) = lfcy(is_split,:) + lfcy(idsplit(is_split),:);
 lm_nominal = result.lm_nominal;
 lbc_nominal = result.lbc_nominal;
 % H形鋼柱の横座屈式に用いた強軸の横座屈長さと修正係数C（名目柱別、
@@ -219,7 +226,7 @@ for i = 1:nstory
       irow = irow + 1;
       [name_, rk_v] = make_section_label(isc_);
       sccbody{irow, 1} = name_;
-      write_stress_row(irow, '<X>柱頭', lfcx(ic2, 2), ...
+      write_stress_row(irow, '<X>柱頭', lfcx_(ic2, 2), ...
         stress_spec_top_x, 1, jlx);
 
       if ~is_through
@@ -228,20 +235,20 @@ for i = 1:nstory
         % 部材長 + 柱脚 X 応力
         irow = irow + 1;
         write_length_label(irow, im1);
-        write_stress_row(irow, '柱脚', lfcx(ic1, 1), stress_spec_bot_x, ...
-          1, ilx);
+        write_stress_row(irow, '柱脚', lfcx_(ic1, 1), ...
+          stress_spec_bot_x, 1, ilx);
 
         % 方向ヘッダ + <Y>柱頭 応力
         irow = irow + 1;
         write_direction_label(irow);
-        write_stress_row(irow, '<Y>柱頭', lfcy(ic2, 2), ...
+        write_stress_row(irow, '<Y>柱頭', lfcy_(ic2, 2), ...
           stress_spec_top_y, 1, jly);
 
         % Lk/h + 柱脚 Y 応力
         irow = irow + 1;
         write_lkh_label(irow, ic1);
-        write_stress_row(irow, '柱脚', lfcy(ic1, 1), stress_spec_bot_y, ...
-          1, ily);
+        write_stress_row(irow, '柱脚', lfcy_(ic1, 1), ...
+          stress_spec_bot_y, 1, ily);
 
         % Lk + 検定ヘッダ
         irow = irow + 1;
@@ -300,8 +307,8 @@ for i = 1:nstory
         if lbc_count > 1
           sccbody{irow, 7} = sprintf('補剛数 %d', lbc_count - 1);
         end
-        write_stress_row(irow, '柱脚', lfcx(ic1, 1), stress_spec_bot_x, ...
-          1, ilx);
+        write_stress_row(irow, '柱脚', lfcx_(ic1, 1), ...
+          stress_spec_bot_x, 1, ilx);
 
         % Lk/h + Lb2 + <Y>柱頭 応力
         irow = irow + 1;
@@ -309,7 +316,7 @@ for i = 1:nstory
         if lbc_count > 1
           sccbody{irow, 7} = sprintf('Lb2 %.0f', lbc_ie);
         end
-        write_stress_row(irow, '<Y>柱頭', lfcy(ic2, 2), ...
+        write_stress_row(irow, '<Y>柱頭', lfcy_(ic2, 2), ...
           stress_spec_top_y, 1, jly);
 
         % Lk + Lb1 + 中央 Y 応力（値は未出力）
@@ -324,8 +331,8 @@ for i = 1:nstory
         % iy + 柱脚 Y 応力
         irow = irow + 1;
         write_iy_label(irow, im1);
-        write_stress_row(irow, '柱脚', lfcy(ic1, 1), stress_spec_bot_y, ...
-          1, ily);
+        write_stress_row(irow, '柱脚', lfcy_(ic1, 1), ...
+          stress_spec_bot_y, 1, ily);
 
         % λ + 検定ヘッダ
         irow = irow + 1;
@@ -409,7 +416,7 @@ return
   %   入力引数:
   %     irow_  - 書き込み行番号
   %     label  - 位置ラベル（'<X>柱頭' 等）
-  %     lf_val - 梁フェイス長 [mm]（lf.columnx/y の柱頭または柱脚値）
+  %     lf_val - 柱頭または柱脚のフェイス長 [mm]（柱全体の値）
   %     spec_  - 応力成分仕様（n_idx/m_idx/q_idx/sign_n/sign_m/sign_q）
   %     lc1    - 長期側荷重ケース番号
   %     lc2    - 組合せ側荷重ケース番号
