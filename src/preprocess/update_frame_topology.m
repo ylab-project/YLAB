@@ -142,10 +142,6 @@ com.member.brace.has_girder2 = has_girderb2;
 com.member.brace.idmeg_selected1 = idmegb_selected1;
 com.member.brace.idmeg_selected2 = idmegb_selected2;
 
-%% 各位置の階高計算
-column_floor_height = countup_column_floor_height(com);
-com.member.column.floor_height = column_floor_height;
-
 %% 柱梁耐力比の対象接合部（節点）
 % 中間階の接合部数の数え上げ
 % TODO 対象階の指定方法を見直しが必要

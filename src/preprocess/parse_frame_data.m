@@ -42,6 +42,9 @@ ids = com.member.girder.level == 0;
 com.member.girder.level(ids) = ...
   com.story.girder_level(com.member.girder.idstory(ids));
 com = update_frame_topology(com);
+
+% 層間変形角用の階高は分割前の柱で確定する。
+com.member.column_input.floor_height = countup_column_floor_height(com);
 [com.story.idvar_girder, com.story.nvar_girder] = ...
   countup_idvar_each_story(com);
 com.section.girder.rank = exclude_girder_stress(com);

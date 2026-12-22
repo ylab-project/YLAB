@@ -32,8 +32,8 @@ nme = com.nme;                                % 部材数
 
 % ID配列の取得
 idn2st = com.node.idstory;                    % 節点→層番号
-idc2n = [com.member.column.idnode1 ...        % 柱→節点番号 [nc×2]
-  com.member.column.idnode2];
+idc2n = [com.member.column_input.idnode1 ...  % 元の柱→節点番号 [nc×2]
+  com.member.column_input.idnode2];
 idfl2s = com.floor.idstory;                   % 階→層番号
 idm2n = [com.member.property.idnode1 ...      % 部材→節点番号 [nme×2]
   com.member.property.idnode2];
@@ -110,9 +110,6 @@ M0sw = M0+sw.M0;                             % 付加曲げ＋自重モーメン
 % H形鋼の断面寸法（H×B×tw×tf×r）
 msdim = secdim(idm2s,1:5);
 msdimwfs = msdim(idme2stype==PRM.WFS,:);
-
-% 階高データ
-column_floor_height = com.member.column.floor_height;
 
 % 柱座屈長さはX・Y両構面で梁の鉛直面内の結合状態を使う。
 mejoint = PRM.FIX*ones(nme,2);
@@ -222,9 +219,8 @@ end
 if coptions.consider_inter_story || ~isempty(ifl)
   [condrift, drift_angle, drift_idcolumn, drift_dx, drift_dy, ...
     drift_height, drift_delta_x, drift_delta_y] = ...
-    eval_interstory_drift(dnode, column_floor_height, ...
-    lcdir, dmax, idfl2s, idmc2st, idc2n, idn2st, ...
-    com.floor.standard_height, options);
+    eval_interstory_drift(dnode, com.member.column_input.floor_height, ...
+    lcdir, dmax, idfl2s, idc2n, idn2st, options);
 end
 if ~isempty(ifl)
   alfa(ifl, :) = calc_rc_girder_shear_factor(com, ifl, msprop, vix, ...
