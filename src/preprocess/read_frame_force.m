@@ -47,19 +47,18 @@ function nodal_force = set_additive_nodal_force_block(dbc, com)
 %   出力引数:
 %     nodal_force - 未解決の追加節点荷重テーブル
 
-data = dbc.get_data_block('追加節点荷重');
+[data, csv_row] = dbc.get_data_block('追加節点荷重');
 n = size(data, 1);
 selector = cell(n, 3);
 ilc = zeros(n, 1);
 f = zeros(n, 6);
-irow = (1:n)';
 for ir = 1:n
   ilc(ir) = find(matches(com.loadcase.name, tochar(data{ir, 1})));
   selector(ir, :) = cellfun(@tochar, data(ir, 2:4), ...
     'UniformOutput', false);
   f(ir, :) = cell2mat(data(ir, 5:10));
 end
-nodal_force = table(selector, ilc, f, irow);
+nodal_force = table(selector, ilc, f, csv_row);
 
 return
 end
@@ -75,41 +74,38 @@ function position = set_earthquake_force_position_block(dbc)
 %     dbc - 入力データブロックの読込オブジェクト
 %
 %   出力引数:
-%     position - 階の指定、X・Y座標と入力位置のテーブル
+%     position - 階の指定、X・Y座標と元CSV行番号のテーブル
 
-data = dbc.get_data_block('地震力作用位置の直接入力');
+[data, csv_row] = dbc.get_data_block('地震力作用位置の直接入力');
+names = cellfun(@tochar, data(:,1:3), 'UniformOutput', false);
+istarget = ~matches(names(:,3), '指定なし');
+data = data(istarget,:);
+names = names(istarget,:);
+csv_row = csv_row(istarget);
 n = size(data, 1);
-selector = cell(n, 1);
 x = zeros(n, 1);
 y = zeros(n, 1);
-irow = (1:n)';
-k = 0;
 for ir = 1:n
-  rigid_name = tochar(data{ir, 2});
-  method = tochar(data{ir, 3});
-  if matches(method, '指定なし')
-    continue
-  end
-  if ~matches(rigid_name, '主剛床')
+  if ~matches(names{ir, 2}, '主剛床')
     error('YLAB:Input:UnsupportedEarthquakeForcePosition', ...
-      '地震力作用位置は主剛床のみ対応しています（行 %d）', ir);
+      '地震力作用位置は主剛床のみ対応しています（CSV %d行）', ...
+      csv_row(ir));
   end
-  if ~matches(method, '絶対座標')
+  if ~matches(names{ir, 3}, '絶対座標')
     error('YLAB:Input:UnsupportedEarthquakeForcePosition', ...
-      '地震力作用位置は絶対座標のみ対応しています（行 %d）', ir);
+      '地震力作用位置は絶対座標のみ対応しています（CSV %d行）', ...
+      csv_row(ir));
   end
   if ismissing(data{ir, 6}) || ismissing(data{ir, 7})
     error('YLAB:Input:InvalidEarthquakeForcePosition', ...
-      '地震力作用位置のX座標またはY座標が空欄です（行 %d）', ir);
+      '地震力作用位置のX座標またはY座標が空欄です（CSV %d行）', ...
+      csv_row(ir));
   end
-  k = k + 1;
-  selector{k} = tochar(data{ir, 1});
-  x(k) = data{ir, 6};
-  y(k) = data{ir, 7};
-  irow(k) = ir;
+  x(ir) = data{ir, 6};
+  y(ir) = data{ir, 7};
 end
-position = table(selector, x, y, irow);
-position = position(1:k, :);
+selector = names(:,1);
+position = table(selector, x, y, csv_row);
 
 return
 end

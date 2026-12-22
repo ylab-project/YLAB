@@ -36,8 +36,7 @@ level = data(:, 1);
 [found, idstory] = ismember(level, levels);
 if any(~found)
   i = find(~found, 1);
-  dbc.throw_dat_err(label, i, 'Input', 'InvalidSectionLevel', ...
-    label, level{i});
+  dbc.throw_dat_err(label, i, 'Input', 'InvalidSectionLevel', level{i});
 end
 name = data(:, 2);
 subindex = cellfun(@make_subindex, data(:, 3), 'UniformOutput', false);
@@ -49,7 +48,7 @@ direct(:, 1:6) = cell2mat(data(:, 4:9));
 i = find(any(~isfinite(direct(:, 1:6)) | direct(:, 1:6) < 0, 2), 1);
 if ~isempty(i)
   dbc.throw_dat_err(label, i, 'Input', 'InvalidSectionProperties', ...
-    label, full_name{i}, 'A, Aw(X), Aw(Y), I(X), I(Y), J');
+    full_name{i}, 'A, Aw(X), Aw(Y), I(X), I(Y), J');
 end
 zp = cell2mat(data(:, 10:11));
 material_name = data(:, 12);
@@ -67,7 +66,7 @@ for i = 1:n
   if ~all(isnan(D))
     if any(~isfinite(D)) || ~(all(D > 0) || all(D == 0))
       dbc.throw_dat_err(label, i, 'Input', 'InvalidSectionProperties', ...
-        label, full_name{i}, labels{3});
+        full_name{i}, labels{3});
     end
     dimension(i, 1:numel(D)) = D;
   elseif all(isnan(zp(i, :))) && isempty(material_name{i})
@@ -76,11 +75,11 @@ for i = 1:n
   j = find(~isfinite(zp(i, :)) | zp(i, :) < 0, 1);
   if ~isempty(j)
     dbc.throw_dat_err(label, i, 'Input', 'InvalidSectionProperties', ...
-      label, full_name{i}, labels{j});
+      full_name{i}, labels{j});
   end
   if ~found(i)
     dbc.throw_dat_err(label, i, 'Input', 'InvalidSectionProperties', ...
-      label, full_name{i}, ['材料名: ' material_name{i}]);
+      full_name{i}, ['材料名: ' material_name{i}]);
   end
   direct(i, 7:8) = zp(i, :);
 end

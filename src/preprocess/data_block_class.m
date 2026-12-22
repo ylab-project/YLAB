@@ -204,34 +204,30 @@ classdef data_block_class < handle
       %
       %   出力引数:
       %     num - データ行数
-      label = normalize_block_label(label);
-      bid = obj.bid(['name=' label]);
-      num = sum(+(obj.bcdata==bid));
+      num = numel(obj.get_data_block_rows(label));
     end
-    function cdata = get_data_block(obj, label, caselabel)
+    function [cdata, csv_row] = get_data_block(obj, label, caselabel)
       %get_data_block - 指定ラベルのデータブロックを取得
       %
-      %   cdata = obj.get_data_block(label) は、label のブロックの
-      %   データ行を抽出し、ブロック定義に従って正規化して返す。
-      %   caselabel を指定すると、前方一致するケースに限定して返す。
+      %   [cdata, csv_row] = obj.get_data_block(label) は、label の
+      %   ブロックのデータ行を抽出し、ブロック定義に従って正規化して
+      %   返す。caselabel を指定すると、前方一致するケースに限定する。
       %
       %   入力引数:
       %     label     - ブロックラベル
       %     caselabel - ケースラベル前方一致フィルタ (任意)
       %
       %   出力引数:
-      %     cdata - 該当行を抽出し正規化したセル配列
+      %     cdata   - 該当行を抽出し正規化したセル配列
+      %     csv_row - 各データ行の元 CSV 行番号
       label = normalize_block_label(label);
-      bid = obj.bid(['name=' label]);
-      switch nargin
-        case 2
-          target = obj.bcdata==bid;
-        case 3
-          target = obj.bcdata==bid & strncmp(caselabel, ...
-            obj.casedata, length(caselabel));
+      rows = obj.get_data_block_rows(label);
+      if nargin == 3
+        rows = rows(strncmp(caselabel, obj.casedata(rows), ...
+          length(caselabel)));
       end
-      cdata = obj.normalize_data_block(label, obj.cdata(target,:), ...
-        obj.origrows(target));
+      csv_row = obj.origrows(rows);
+      cdata = obj.normalize_data_block(label, obj.cdata(rows,:), csv_row);
     end
     function blocks = get_data_blocks(obj, label)
       %get_data_blocks - 同名ブロックを元CSV行付きで取得する
@@ -291,8 +287,8 @@ classdef data_block_class < handle
       %throw_dat_err - ブロック内行位置付きのエラーを発生
       %
       %   obj.throw_dat_err(label, block_row, cat, id, ...) は、
-      %   ブロック内行番号から元 CSV 行番号を解決し、両者をメッセージ
-      %   引数の先頭に加えて throw_err へ委譲する。
+      %   元のCSV行番号を求め、ブロック名、CSV行番号、ブロック内の
+      %   行番号の順でエラーメッセージに渡す。
       %
       %   入力引数:
       %     label     - ブロックラベル
@@ -302,7 +298,7 @@ classdef data_block_class < handle
       %     varargin  - エラーメッセージ用の追加引数
       data_rows = obj.get_data_block_rows(label);
       csv_row = obj.origrows(data_rows(block_row));
-      throw_err(cat, id, block_row, csv_row, varargin{:});
+      throw_err(cat, id, label, csv_row, block_row, varargin{:});
     end
     function ret = bid(obj, label)
       %bid - ラベル文字列に対応するラベル番号を返す
@@ -366,8 +362,8 @@ classdef data_block_class < handle
         for irow = 1:size(cdata, 1)
           [value, is_valid] = normalize_numeric_cell(cdata{irow, icol});
           if ~is_valid
-            throw_err('Input', 'InvalidNumericValue', irow, ...
-              origrows(irow), sprintf('%s の %d 列目', label, icol));
+            throw_err('Input', 'InvalidNumericValue', label, ...
+              origrows(irow), irow, sprintf('%d列目', icol));
           end
           cdata{irow, icol} = value;
         end

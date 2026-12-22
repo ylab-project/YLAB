@@ -106,7 +106,7 @@ story = com.story;
 loadcase = com.loadcase;
 used = false(com.nstory, 1);
 for ir = 1:height(position)
-  i = position.irow(ir);
+  csv_line = position.csv_row(ir);
   floor_name = position.selector{ir};
   ist = find(matches(story.floor_name, floor_name), 1);
   if isempty(ist)
@@ -114,18 +114,21 @@ for ir = 1:height(position)
   end
   if isempty(ist)
     error('YLAB:Input:EarthquakeForcePositionStoryNotFound', ...
-      '地震力作用位置の階が見つかりません（行 %d: %s）', i, floor_name);
+      '地震力作用位置の階が見つかりません（CSV %d行、%s）', ...
+      csv_line, floor_name);
   end
   if used(ist)
     error('YLAB:Input:DuplicateEarthquakeForcePosition', ...
-      '地震力作用位置が同じ層に複数指定されています（行 %d）', i);
+      '地震力作用位置が同じ層に複数指定されています（CSV %d行）', ...
+      csv_line);
   end
   used(ist) = true;
 
   idnode = story.idnoderep(ist);
   if isnan(idnode)
     error('YLAB:Input:EarthquakeForcePositionNodeNotFound', ...
-      '地震力作用位置を反映する代表節点が見つかりません（行 %d）', i);
+      '地震力作用位置を反映する代表節点が見つかりません（CSV %d行）', ...
+      csv_line);
   end
   posx = position.x(ir);
   posy = position.y(ir);

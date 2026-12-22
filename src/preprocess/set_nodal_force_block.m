@@ -148,8 +148,8 @@ for k = 1:6
   [value, is_valid] = normalize_numeric_cell(get_cell_value(data, irow, ...
     first_col + k - 1));
   if ~is_valid
-    throw_err('Input', 'InvalidNumericValue', irow, csv_row, ...
-      sprintf('%s の %d 列目', label, first_col + k - 1));
+    throw_err('Input', 'InvalidNumericValue', label, csv_row, irow, ...
+      sprintf('%d列目', first_col + k - 1));
   end
   if ~isnan(value)
     f(k) = value;

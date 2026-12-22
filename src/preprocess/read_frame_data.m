@@ -2029,7 +2029,7 @@ end
   & joint_value~=PRM.JOINT_AUTO, 1);
 if ~isempty(irow)
   dbc.throw_dat_err(label, irow, 'Input', 'InvalidMemberJointValue', ...
-    label, data_columns(icol), joint_value(irow,icol));
+    data_columns(icol), joint_value(irow,icol));
 end
 
 return
