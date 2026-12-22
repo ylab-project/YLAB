@@ -52,6 +52,10 @@ com.member.girder = table2struct(com.member.girder, 'ToScalar', true);
 % 断面の列配列も反復評価へ渡す構造体へ一度だけ変換する。
 com.section.column = table2struct(com.section.column, 'ToScalar', true);
 com.section.girder = table2struct(com.section.girder, 'ToScalar', true);
+% 梁ごとの調整が0のときは層の値を使う。積算と解析で同じ値を使う。
+ids = com.member.girder.level == 0;
+com.member.girder.level(ids) = ...
+  com.story.girder_level(com.member.girder.idstory(ids));
 com = update_frame_topology(com);
 [com.story.idvar_girder, com.story.nvar_girder] = ...
   countup_idvar_each_story(com);

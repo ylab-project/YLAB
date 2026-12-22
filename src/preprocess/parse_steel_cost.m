@@ -25,10 +25,7 @@ mh = com.member.horizontal_brace;
 stype = com.secmgr.idsec2stype;
 idc = com.section.column.idsec(mc.idsecc);
 idg = com.section.girder.idsec(mg.idsecg);
-% 未指定の梁レベルを入力の層レベルで解決する。
 level = mg.level;
-ids = level == 0;
-level(ids) = com.story.girder_level(mg.idstory(ids));
 
 % 柱: 元の柱脚・柱頭間の標準階高と水平距離。
 c = struct;

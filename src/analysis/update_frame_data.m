@@ -17,12 +17,11 @@ function com = update_frame_data(secdim, com, options)
 idg1 = com.member.girder.idnode1;
 idg2 = com.member.girder.idnode2;
 dz0 = com.node.z(idg2) - com.node.z(idg1);
-[zcoord, nodez, mglevel, com.story, com.floor] = update_geometry_z( ...
+[zcoord, nodez, com.story, com.floor] = update_geometry_z( ...
   secdim, com.baseline, com.node, com.story, com.floor, ...
   com.section, com.member, options);
 com.baseline.z.coord = zcoord;
 com.node.z = nodez;
-com.member.girder.level = mglevel;
 % 梁の両端が同じだけ上下する通常ケースでは補剛長は不変。
 if any(dz0 ~= nodez(idg2) - nodez(idg1))
   idm2n = [com.member.property.idnode1 com.member.property.idnode2];

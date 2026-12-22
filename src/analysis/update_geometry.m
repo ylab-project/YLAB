@@ -4,8 +4,8 @@ function [cxl, cyl, lm, lf, lr] = update_geometry(secdim, node, story, ...
 %
 %   [cxl, cyl, lm, lf, lr] = update_geometry(secdim, node, story,
 %     section, member, Df_member, options, idsup2n) は、update_frame_dataで
-%   確定した座標・階高・梁レベルを用い、方向余弦、部材長、
-%   フェイス長および剛域長を計算する。
+%   確定した座標・階高と、入力の読込時に確定した梁レベルを用い、
+%   方向余弦、部材長、フェイス長および剛域長を計算する。
 %
 %   入力引数:
 %     secdim    - 断面寸法 [nsec×ncol] (mm)
