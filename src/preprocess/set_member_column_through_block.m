@@ -18,7 +18,7 @@ function [isthrough, idconnected] = ...
 %                   0は接続先なし
 
 % 入力で指定された位置を通り番号へ変換する
-data = dbc.get_data_block('通し柱');
+[data, csv_row] = dbc.get_data_block('通し柱');
 n = size(data, 1);
 baseline = com.baseline;
 column = com.member.column;
@@ -26,13 +26,9 @@ column_idx = column.idx;
 column_idy = column.idy;
 column_idz = column.idz;
 nmec = com.nmec;
-story_name = cell(n, 1);
-coord_name = cell(n, 2);
-for i = 1:n
-  story_name{i} = tochar(data{i, 1});
-  coord_name(i, :) = tochar(data(i, 2:3));
-end
-[idx, idy, idz] = find_idxyz_node(story_name, coord_name, baseline);
+names = cellfun(@tochar, data(:, 1:3), 'UniformOutput', false);
+check_node_names(names, baseline, csv_row, '通し柱');
+[idx, idy, idz] = find_idxyz_node(names(:, 1), names(:, 2:3), baseline);
 
 % 入力位置ごとに、柱脚(j=1)と柱頭(j=2)が一致する柱を検索し、
 % 端部フラグと入力由来の接続を同じ照合結果から設定する

@@ -1,23 +1,27 @@
 function idnode = find_idnode_from_idxyz(idx, idy, idz, node)
+%find_idnode_from_idxyz - 通りと層の番号から代表節点を求める
+%
+%   idnode = find_idnode_from_idxyz(idx, idy, idz, node) は、
+%   同一化された節点では登録済みの最終移動先を返す。
+%
+%   入力引数:
+%     idx, idy, idz - 通りと層の番号 [n×1]
+%     node - 代表節点番号を含む節点情報
+%
+%   出力引数:
+%     idnode - 節点番号 [n×1]（該当する節点がない場合は0）
 
-% 通り番号から梁部材番号の検索
-n = size(idx,1);
-idnode = zeros(n,1);
-for i=1:n
-  try
-    idnode(i) = ...
-      find(node.idx==idx(i) & node.idy==idy(i) & node.idz==idz(i));
-  catch ME
+idnode = zeros(numel(idx),1);
+for i = 1:numel(idx)
+  in = find(node.idx == idx(i) & node.idy == idy(i) & ...
+    node.idz == idz(i), 1);
+  if ~isempty(in)
+    if node.idrep(in) > 0
+      in = node.idrep(in);
+    end
+    idnode(i) = in;
   end
 end
 
-% 節点同一化により吸収された節点は代表節点に置換する。
-% 吸収元節点は idx/idy/idz=0 に無効化済みで上記検索では見つからず、
-% 未置換の呼び出し元では以降の処理で実行時エラーとなり顕在化する。
-ispositive = idnode > 0;
-idrep = zeros(n,1);
-idrep(ispositive) = node.idrep(idnode(ispositive));
-idnode(idrep>0) = idrep(idrep>0);
 return
 end
-

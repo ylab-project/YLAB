@@ -10,14 +10,14 @@ function [nodal_force, issues] = set_legacy_nodal_force_block(blocks, com)
 %     com    - 荷重ケースを持つ共通データ
 %
 %   出力引数:
-%     nodal_force - 配置指定・ケース・6成分・入力位置のテーブル
+%     nodal_force - 配置指定・ケース・6成分・CSV行番号のテーブル
 %     issues      - 入力値の検証で収集した警告
 
 n = sum(arrayfun(@(block) size(block.data, 1), blocks));
 selector = cell(n, 3);
 ilc = zeros(n, 1);
 f = zeros(n, 6);
-irow = zeros(n, 1);
+csv_row = zeros(n, 1);
 nforce = 0;
 issues = empty_input_issues();
 for ib = 1:length(blocks)
@@ -51,10 +51,10 @@ for ib = 1:length(blocks)
       'UniformOutput', false);
     ilc(nforce) = lc;
     f(nforce, :) = cell2mat(data(ir, 5:10));
-    irow(nforce) = ir;
+    csv_row(nforce) = csv_line;
   end
 end
-nodal_force = table(selector, ilc, f, irow);
+nodal_force = table(selector, ilc, f, csv_row);
 nodal_force = nodal_force(1:nforce, :);
 
 return

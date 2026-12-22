@@ -43,46 +43,6 @@ com.force = rmfield(com.force, 'input');
 return
 end
 
-
-function [fnode, fnode_excl] = ...
-  parse_additive_nodal_force_block(nodal_force, com)
-%parse_additive_nodal_force_block - 追加節点荷重を加算し非計上分を分ける
-%
-%   [fnode, fnode_excl] = parse_additive_nodal_force_block( ...
-%     nodal_force, com) は、同一節点・ケースの入力を順に加算する。
-%   2回目以降の荷重は解析へ加え、帳票では非計上分として分離する。
-%
-%   入力引数:
-%     nodal_force - 配置指定・ケース・6成分を持つ荷重テーブル
-%     com         - 基準線と節点、荷重ケースを持つ解析モデル
-%
-%   出力引数:
-%     fnode      - 追加節点荷重の全量 [nnode×6×nlc]
-%     fnode_excl - 追加節点荷重の帳票非計上分 [nnode×6×nlc]
-
-fnode = zeros(com.nnode, 6, com.nlc);
-fnode_excl = zeros(com.nnode, 6, com.nlc);
-seen = false(com.nnode, com.nlc);
-node = com.node;
-for ir = 1:height(nodal_force)
-  names = nodal_force.selector(ir, :);
-  idx = find(matches(com.baseline.x.name, names{2}));
-  idy = find(matches(com.baseline.y.name, names{3}));
-  idz = find(matches(com.baseline.z.name, names{1}));
-  in = find(node.idx == idx & node.idy == idy & node.idz == idz);
-  lc = nodal_force.ilc(ir);
-  fadd = nodal_force.f(ir, :);
-  fnode(in, :, lc) = fnode(in, :, lc) + fadd;
-  if seen(in, lc)
-    fnode_excl(in, :, lc) = fnode_excl(in, :, lc) + fadd;
-  else
-    seen(in, lc) = true;
-  end
-end
-
-return
-end
-
 function fnode = add_earthquake_force_position_mz(position, com, fnode)
 %add_earthquake_force_position_mz - 地震力の偏心による荷重を加える
 %

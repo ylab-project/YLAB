@@ -1,13 +1,11 @@
-function idnode = find_idnode_from_names(story_name, xaxis_name, ...
-  yaxis_name, com)
-%find_idnode_from_names - 層・X軸・Y軸の名前から節点番号を返す
+function [idnode, idx, idy, idz] = find_idnode_from_names(story_name, ...
+  xaxis_name, yaxis_name, com)
+%find_idnode_from_names - 層・X軸・Y軸の名前から有効な節点を求める
 %
-%   idnode = find_idnode_from_names(story_name, xaxis_name,
-%     yaxis_name, com) は、層・X軸・Y軸の名前を通り番号へ解決し、
-%   節点検索を find_idnode_from_idxyz へ委譲して節点番号を返す。
-%   節点同一化で代表節点を持つ節点は、既存検索と同じ規則で代表
-%   節点へ置換される。名前を解決できない場合、または該当する節点が
-%   ない場合は0を返す。
+%   [idnode, idx, idy, idz] = find_idnode_from_names(story_name, ...
+%     xaxis_name, yaxis_name, com) は、節点への直接指定を同一化後の
+%   節点に限り、移動元の節点番号は返さない。部材の配置では、通りと
+%   層の番号を find_idnode_from_idxyz に渡して移動先を求める。
 %
 %   入力引数:
 %     story_name - 層名
@@ -16,16 +14,20 @@ function idnode = find_idnode_from_names(story_name, xaxis_name, ...
 %     com        - 共通オブジェクト
 %
 %   出力引数:
-%     idnode - 節点番号（代表節点置換後）。見つからなければ0
-idnode = 0;
+%     idnode        - 有効な節点番号。該当しなければ0
+%     idx, idy, idz - 通りと層の番号。登録されていない名前は0
+
 baseline = com.baseline;
-idz = find(strcmp(baseline.z.name, story_name), 1);
-idx = find(strcmp(baseline.x.name, xaxis_name), 1);
-idy = find(strcmp(baseline.y.name, yaxis_name), 1);
-if isempty(idz) || isempty(idx) || isempty(idy)
-  return
+[~, idx] = ismember(xaxis_name, baseline.x.name);
+[~, idy] = ismember(yaxis_name, baseline.y.name);
+[~, idz] = ismember(story_name, baseline.z.name);
+
+node = com.node;
+idnode = find(node.idx == idx & node.idy == idy & node.idz == idz & ...
+  node.idrep == 0, 1);
+if isempty(idnode)
+  idnode = 0;
 end
-idnode = find_idnode_from_idxyz(idx, idy, idz, com.node);
 
 return
 end

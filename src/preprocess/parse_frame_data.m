@@ -1,7 +1,7 @@
 function com = parse_frame_data(com, options)
 %parse_frame_data - 読込済み入力から荷重割当の基準モデルを構築する
 %
-%   com = parse_frame_data(com, options) は、節点を同一化して入力柱を
+%   com = parse_frame_data(com, options) は、読込時の入力柱を
 %   保存し、固定した断面・変数対応と断面管理を一度だけ生成する。
 %   入力の設計変数値と仮定断面から初期値を設定し、解析部材を確定する。
 %
@@ -11,21 +11,6 @@ function com = parse_frame_data(com, options)
 %
 %   出力引数:
 %     com - 荷重の作用先を割り当てられる初期解析モデル
-
-%% 節点同一化: 部材の節点番号を代表節点に置換
-[idnode1, idnode2] = countup_node_with_representative(com);
-com.member.property.idnode1 = idnode1;
-com.member.property.idnode2 = idnode2;
-com.member.girder.idnode1 = idnode1(com.member.girder.idme);
-com.member.girder.idnode2 = idnode2(com.member.girder.idme);
-com.member.column.idnode1 = idnode1(com.member.column.idme);
-com.member.column.idnode2 = idnode2(com.member.column.idme);
-com.member.brace.idnode1 = idnode1(com.member.brace.idme);
-com.member.brace.idnode2 = idnode2(com.member.brace.idme);
-com.member.horizontal_brace.idnode1 = ...
-  idnode1(com.member.horizontal_brace.idme);
-com.member.horizontal_brace.idnode2 = ...
-  idnode2(com.member.horizontal_brace.idme);
 
 %% 入力柱の保持
 % 入力柱の端点と端部指定は分割後の部材から復元しない。

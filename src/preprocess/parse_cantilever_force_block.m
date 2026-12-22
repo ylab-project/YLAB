@@ -123,8 +123,10 @@ placement.idnode = 0;
 placement.r = zeros(1, 3);
 placement.reason = '';
 
-% 取付節点（元端節点）
-idnode = find_idnode_from_names(names{1}, names{2}, names{3}, com);
+% 片持梁の元端は部材の配置位置から同一化後の節点を求める。
+[~, idx, idy, idz] = find_idnode_from_names(names{1}, names{2}, ...
+  names{3}, com);
+idnode = find_idnode_from_idxyz(idx, idy, idz, com.node);
 if idnode == 0
   placement.reason = '取付節点なし';
   return

@@ -3,24 +3,18 @@ function fnode = parse_legacy_nodal_force_block(nodal_force, com)
 %
 %   fnode = parse_legacy_nodal_force_block(nodal_force, com) は、
 %   正規化済みの配置指定から節点を検索し、ケース別荷重を加算する。
+%   有効な節点がない行は、CSV行番号と指定位置を示してエラーとする。
 %
 %   入力引数:
-%     nodal_force - 配置指定・ケース・6成分・入力位置のテーブル
+%     nodal_force - 配置指定・ケース・6成分・CSV行番号のテーブル
 %     com         - 節点と基準線、荷重ケースを持つ解析モデル
 %
 %   出力引数:
 %     fnode - 荷重ケース別の節点荷重 [nnode×6×nlc]
 
-fnode = zeros(com.nnode, 6, com.nlc);
-for ir = 1:height(nodal_force)
-  names = nodal_force.selector(ir, :);
-  idnode = find_idnode_from_names(names{1}, names{2}, names{3}, com);
-  if idnode == 0
-    throw_err('Input', 'NodeNotFound', nodal_force.irow(ir));
-  end
-  ilc = nodal_force.ilc(ir);
-  fnode(idnode, :, ilc) = fnode(idnode, :, ilc) + nodal_force.f(ir, :);
-end
+nodal_force.idnode = resolve_idnode_from_names(nodal_force.selector, ...
+  nodal_force.csv_row, '節点荷重', com);
+fnode = calc_nodal_force_fnode(nodal_force, com.nnode, com.nlc);
 
 return
 end

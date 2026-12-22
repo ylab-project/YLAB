@@ -1,50 +1,36 @@
 function baseline_setback = set_baseline_setback_block(dbc, com)
 %set_baseline_setback_block - セットバックデータの読み込み
+%
+%   baseline_setback = set_baseline_setback_block(dbc, com) は、層ごとの
+%   X軸とY軸の交点の移動量を読み込む。登録されていない層名と軸名は、
+%   CSV行番号を示してエラーとする。
+%
+%   入力引数:
+%     dbc - 入力データブロックの読込オブジェクト
+%     com - 通りと層の名前を含む共通データ
+%
+%   出力引数:
+%     baseline_setback - 層番号、通り番号と移動量dx・dy (mm)の表
 
-data = dbc.get_data_block('セットバック');
+[data, csv_row] = dbc.get_data_block('セットバック');
 n = size(data,1);
 
 % データ読み取り
-story_name = cell(n,1);
-xname = cell(n,1);
-yname = cell(n,1);
+names = cellfun(@tochar, data(:,1:3), 'UniformOutput', false);
 dx = zeros(n,1);
 dy = zeros(n,1);
 for i=1:n
-  story_name{i} = tochar(data{i,1});
-  xname{i} = tochar(data{i,2});
-  yname{i} = tochar(data{i,3});
   dx(i) = data{i,4};
   dy(i) = data{i,5};
 end
 
-% 通り番号の検索
-idx = zeros(n,1);
-idy = zeros(n,1);
-idstory = zeros(n,1);
-for i=1:n
-  % 層
-  id = matches(com.story.name, story_name{i});
-  if any(id)
-    idstory(i) = find(id);
-  end
-
-  % X通り
-  id = matches(com.baseline.x.name, xname{i});
-  if any(id)
-    idx(i) = find(id);
-  end
-
-  % Y通り
-  id = matches(com.baseline.y.name, yname{i});
-  if any(id)
-    idy(i) = find(id);
-  end
-end
+% 層番号と通り番号の検索
+check_node_names(names, com.baseline, csv_row, 'セットバック');
+[idx, idy, idstory] = find_idxyz_node(names(:,1), names(:,2:3), ...
+  com.baseline);
 
 % 結果の保存
-baseline_setback = table(story_name, xname, ...
-  yname, dx, dy, idstory, idx, idy);
+baseline_setback = table(idstory, idx, idy, dx, dy);
 
 return
 end
