@@ -158,6 +158,7 @@ if nsplit > 0
 end
 % 標準高さは元の柱脚を基準とし、積算長さの定義を保つ。
 node = [node; addnode];
+% 柱端の梁の対応は、元の柱の行から両区間へ引き継ぐ。
 addcol = mc(ids, :);
 addcol.type(:) = PRM.COLUMN_FOR_BRACE_FOUNDATION;
 addcol.idnode2 = nnode + (1:nsplit)';

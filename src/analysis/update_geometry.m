@@ -58,30 +58,15 @@ idmc2s = idm2s(member_column.idme);
 idmc2st = member.column.idstory;
 cz_std = member.column.cz_std;  % 通り心ベース方向余弦Z成分
 mcstype = stype(idmc2s);  % 柱断面タイプ
-idmc2sf1x = member.column.idsec_face1x;
-idmc2sf2x = member.column.idsec_face2x;
-idmc2sf1y = member.column.idsec_face1y;
-idmc2sf2y = member.column.idsec_face2y;
 idmc2mf1x = member.column.idmeg_face1x;
 idmc2mf2x = member.column.idmeg_face2x;
 idmc2mf1y = member.column.idmeg_face1y;
 idmc2mf2y = member.column.idmeg_face2y;
 
-% 分割区間でも接続RC梁と剛域直接入力は入力柱の両外端を基準にする。
+% 層番号と剛域の直接入力は、分割前の柱番号で参照する。
 idmc2input = (1:nmec)';
 ids = member_column.type == PRM.COLUMN_FOR_BRACE_FOUNDATION;
 idmc2input(ids) = member_column.idsplit(ids);
-idbase = idmc2input;
-ids = member_column.type(idbase) == PRM.COLUMN_FOR_BRACE_BODY;
-idbase(ids) = member_column.idsplit(idbase(ids));
-idmc2sf1x = idmc2sf1x(idbase, :);
-idmc2sf1y = idmc2sf1y(idbase, :);
-idmc2mf1x = idmc2mf1x(idbase, :);
-idmc2mf1y = idmc2mf1y(idbase, :);
-idmc2sf2x = idmc2sf2x(idmc2input, :);
-idmc2sf2y = idmc2sf2y(idmc2input, :);
-idmc2mf2x = idmc2mf2x(idmc2input, :);
-idmc2mf2y = idmc2mf2y(idmc2input, :);
 idmg2sg = member.girder.idsecg;
 
 % 構造階高と接続節点はupdate_frame_dataで確定済み。
@@ -101,21 +86,14 @@ lm(mtype==PRM.BRACE) = lm_brace;
 lf.girder = zeros(nmeg,2);
 lf.columnx = zeros(nmec,2);
 lf.columny = zeros(nmec,2);
-[idmc2sf1x_geo, idmc2sf2x_geo, idmc2sf1y_geo, idmc2sf2y_geo, ...
-  idmc2mf1x_geo, idmc2mf2x_geo, idmc2mf1y_geo, idmc2mf2y_geo] = ...
-  filter_column_face_girder_direction(member_girder, idmc2sf1x, ...
-  idmc2sf2x, idmc2sf1y, idmc2sf2y, idmc2mf1x, idmc2mf2x, ...
-  idmc2mf1y, idmc2mf2y);
 gcxl = cxl(mtype == PRM.GIRDER, :);
-gcyl = cyl(mtype == PRM.GIRDER, :);
 if options.consider_allowable_stress_at_face
   lf.girder = comp_face_length_girder(secdim, stype, Df_member, gcxl, ...
     idsup2n, member);
   [lf.columnx, lf.columny] = comp_face_length_column(...
     secdim, stdh, member.column_input.idz(idmc2input, :), ...
-    member_girder.level, stype, idmc2sf1x_geo, idmc2sf2x_geo, ...
-    idmc2sf1y_geo, idmc2sf2y_geo, idmc2st, idmc2mf1x_geo, ...
-    idmc2mf2x_geo, idmc2mf1y_geo, idmc2mf2y_geo, gcxl, gcyl, cz_std);
+    member_girder.level, stype, idmc2mf1x, idmc2mf2x, idmc2mf1y, ...
+    idmc2mf2y, idmg2sg, idsg2s, gcxl, cz_std);
 end
 
 %---
@@ -129,9 +107,9 @@ if options.consider_rigid_zone
   sdimgm = secdim(idsg2s(idmg2sg), 1:4);
   % 柱剛域
   [lr.columnx, lr.columny] = calc_rigid_zone_column( ...
-    secdim, stdh, member_girder.level, mgstype, idmc2mf1x_geo, ...
-    idmc2mf2x_geo, idmc2mf1y_geo, idmc2mf2y_geo, idmc2st, ...
-    idmg2sg, idsg2s, mcstype, idmc2s, cz_std);
+    secdim, stdh, member_girder.level, mgstype, idmc2mf1x, idmc2mf2x, ...
+    idmc2mf1y, idmc2mf2y, idmc2st, idmg2sg, idsg2s, mcstype, idmc2s, ...
+    cz_std);
   % 柱剛域（直接入力値で上書き）
   if isfield(member, 'column_rigid_zone_direct')
     rzd = member.column_rigid_zone_direct;

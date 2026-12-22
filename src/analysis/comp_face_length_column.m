@@ -1,14 +1,13 @@
 function [lfcolumnx, lfcolumny] = comp_face_length_column(secdim, stdh, ...
-  column_idz, girder_level, stype, idmc2sf1x, idmc2sf2x, ~, idmc2sf2y, ...
-  ~, idmc2mf1x, idmc2mf2x, idmc2mf1y, idmc2mf2y, gcxl, ~, cz_std)
+  column_idz, girder_level, stype, idmc2mf1x, idmc2mf2x, idmc2mf1y, ...
+  idmc2mf2y, idmg2sg, idsg2s, gcxl, cz_std)
 %comp_face_length_column - 柱のフェイス長を計算
 %
 %   [lfcolumnx, lfcolumny] = comp_face_length_column(secdim, stdh,
-%     column_idz, girder_level, stype, idmc2sf1x, idmc2sf2x, ~,
-%     idmc2sf2y, ~, idmc2mf1x, idmc2mf2x, idmc2mf1y, idmc2mf2y,
-%     gcxl, gcyl, cz_std) は、柱の梁フェイス位置までの長さを
-%   X/Y方向別・柱脚柱頭別に計算します。斜め柱の場合は通り心ベースで
-%   柱軸方向に投影補正します。
+%     column_idz, girder_level, stype, idmc2mf1x, idmc2mf2x, idmc2mf1y,
+%     idmc2mf2y, idmg2sg, idsg2s, gcxl, cz_std) は、柱の梁フェイス位置
+%   までの長さをX/Y方向別・柱脚柱頭別に計算します。斜め柱の場合は
+%   通り心ベースで柱軸方向に投影補正します。
 %
 %   入力引数:
 %     secdim       - 断面寸法行列 [nsec×4]
@@ -16,13 +15,12 @@ function [lfcolumnx, lfcolumny] = comp_face_length_column(secdim, stdh, ...
 %     column_idz   - 柱のZ座標範囲 [nmc×2]（列1:下端, 列2:上端）
 %     girder_level - 梁レベル配列 [nmg×1]
 %     stype        - 断面タイプ配列 [nsec×1]
-%     idmc2sf1x    - 柱脚側X方向梁の断面ID配列 [nmc×*]（未使用）
-%     idmc2sf2x    - 柱頭側X方向梁の断面ID配列 [nmc×*]
-%     idmc2sf2y    - 柱頭側Y方向梁の断面ID配列 [nmc×*]
 %     idmc2mf1x    - 柱脚側X方向梁ID配列 [nmc×*]
 %     idmc2mf2x    - 柱頭側X方向梁ID配列 [nmc×*]
 %     idmc2mf1y    - 柱脚側Y方向梁ID配列 [nmc×*]
 %     idmc2mf2y    - 柱頭側Y方向梁ID配列 [nmc×*]
+%     idmg2sg      - 梁ID→梁断面IDマッピング [nmg×1]
+%     idsg2s       - 梁断面ID→全断面IDマッピング [nsecg×1]
 %     gcxl         - 梁の局所X方向余弦 [nmg×3]
 %     cz_std       - 通り心ベース方向余弦Z成分 = cos(θ) [nmc×1]
 %                    θは柱軸（通り心）と鉛直線のなす角度
@@ -40,7 +38,7 @@ function [lfcolumnx, lfcolumny] = comp_face_length_column(secdim, stdh, ...
 %     calc_rigid_zone_column, comp_face_length_girder, update_geometry
 
 % 定数
-nmc = size(idmc2sf1x,1);
+nmc = size(idmc2mf1x,1);
 nstory = size(stdh,1);
 
 % 計算の準備
@@ -94,23 +92,21 @@ for ic=1:nmc
         for idir = 1:2
           switch idir
             case PRM.X
-              ids = idmc2sf2x(ic,:);
               idmg = idmc2mf2x(ic,:);
             case PRM.Y
-              ids = idmc2sf2y(ic,:);
               idmg = idmc2mf2y(ic,:);
           end
           if any(idmg>0)
             gldh = zeros(length(idmg),1)-dh;
             % idmg>0 を共通フィルタとして使用
             valid = idmg > 0;
-            ids_valid = ids(valid);
-            H_girder = calc_girder_section_depth( ...
-              secdim, stype(ids_valid), ids_valid);
+            % 梁番号から梁断面番号、統一断面番号の順に変換する。
+            ids_valid = idsg2s(idmg2sg(idmg(valid)));
+            H_girder = calc_girder_section_depth(secdim, ...
+              stype(ids_valid), ids_valid);
             H_proj = calc_girder_vertical_depth_projection( ...
               H_girder, gcxl(idmg(valid), :));
-            gldh(valid) = gldh(valid) + H_proj ...
-              - girder_level(idmg(valid));
+            gldh(valid) = gldh(valid) + H_proj - girder_level(idmg(valid));
             gldh = gldh(valid);
           else
             gldh = 0;

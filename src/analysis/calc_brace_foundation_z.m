@@ -46,12 +46,8 @@ if isempty(ids)
   return
 end
 ic = ids(1);
-icbase = ic;
-if mc.type(ic) == PRM.COLUMN_FOR_BRACE_BODY
-  icbase = mc.idsplit(ic);
-end
 % 同構面・直交構面の接続RC梁を既存の梁面対応から取り出す。
-idg = [mc.idmeg_face1x(icbase, :) mc.idmeg_face1y(icbase, :)];
+idg = [mc.idmeg_face1x(ic, :) mc.idmeg_face1y(ic, :)];
 idg = idg(idg > 0);
 idg = idg(mg.section_type(idg) == PRM.RCRS);
 if isempty(idg)

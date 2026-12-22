@@ -43,7 +43,8 @@ com.member.girder.level(ids) = ...
   com.story.girder_level(com.member.girder.idstory(ids));
 com = update_frame_topology(com);
 
-% 層間変形角用の階高は分割前の柱で確定する。
+% 柱端の梁と層間変形角用の階高は分割前の柱で確定する。
+com.member.column = countup_column_to_girder_face(com);
 com.member.column_input.floor_height = countup_column_floor_height(com);
 
 % 柱外径差の組は、ブレースの取り付き位置で分割する前の柱から作る。
@@ -87,6 +88,42 @@ lm = calc_member_length_from_node(com.node, idm2n);
 com.member.girder = countup_girder_stiffening(com, lm);
 [com.member.girder, com.nominal.girder] = ...
   countup_girder_stiffening_direct(com, lm);
+
+return
+end
+
+
+function column = countup_column_to_girder_face(com)
+%countup_column_to_girder_face - 元の柱脚・柱頭に接続する梁を求める
+%
+%   column = countup_column_to_girder_face(com) は、柱を分割する前に
+%   各柱端の梁を方向別に集める。分割後も両区間で同じ梁を参照する。
+%
+%   入力引数:
+%     com - 柱・梁の両端の節点番号と梁の方向を持つデータ
+%
+%   出力引数:
+%     column - 柱脚・柱頭の梁部材番号を加えた柱部材
+
+column = com.member.column;
+girder = com.member.girder;
+idnode = [column.idnode1; column.idnode2];
+
+% 柱脚、柱頭の順に並べ、方向ごとに梁番号の小さい順で格納する。
+% 接続のない欄は0とし、両端・両方向の列数をそろえる（最低2列）。
+idmeg = zeros(numel(idnode), 2, 2);
+for i = 1:numel(idnode)
+  ids = girder.idnode1 == idnode(i) | girder.idnode2 == idnode(i);
+  ig = find(ids & girder.isxdir);
+  idmeg(i, 1:numel(ig), PRM.X) = ig;
+  ig = find(ids & girder.isydir);
+  idmeg(i, 1:numel(ig), PRM.Y) = ig;
+end
+nmc = com.nmec;
+column.idmeg_face1x = idmeg(1:nmc, :, PRM.X);
+column.idmeg_face1y = idmeg(1:nmc, :, PRM.Y);
+column.idmeg_face2x = idmeg(nmc+1:end, :, PRM.X);
+column.idmeg_face2y = idmeg(nmc+1:end, :, PRM.Y);
 
 return
 end

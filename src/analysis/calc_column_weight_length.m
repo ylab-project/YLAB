@@ -12,7 +12,7 @@ function [lm_weight, lm_lower_extension] = calc_column_weight_length( ...
 %   から求める。下階に同じ構造種別の柱がなければ、RC柱はRC梁の
 %   下面まで、S柱はS梁だけが取り付くときにその下面まで延ばす。
 %   一本部材の中間では柱脚を延ばさず、柱頭は通し梁の下面までとする。
-%   ブレース分割柱の柱脚節点・梁面は基礎梁内の下側要素から採る。
+%   分割柱の柱脚節点は下側区間から、梁は元の柱端の対応から求める。
 %
 %   入力引数:
 %     member_column - 柱部材構造体。BODYのidsplitはFOUNDATION番号
@@ -32,21 +32,17 @@ nmec = numel(member_column.idme);
 idmc2n1 = member_column.idnode1;
 idmc2n2 = member_column.idnode2;
 ctype = member_column.type;
-idmc2base = (1:nmec)';
+idmc2nbase = idmc2n1;
 ids = ctype == PRM.COLUMN_FOR_BRACE_BODY;
-if any(ids)
-  idmc2base(ids) = member_column.idsplit(ids);
-end
-idmc2nbase = idmc2n1(idmc2base);
+idmc2nbase(ids) = idmc2n1(member_column.idsplit(ids));
 idmg2s = idsecg2sec(member_girder.idsecg);
 idmc2s = idsecc2sec(member_column.idsecc);
 is_steel_c = stype_sec(idmc2s) ~= PRM.RCRS;
 is_steel_g = [false; stype_sec(idmg2s) ~= PRM.RCRS];
 Hg = [0; calc_girder_section_depth(secdim, stype_sec(idmg2s), idmg2s)];
 
-% BODYの柱脚はFOUNDATIONの節点・梁面を用いる。
-idg1 = [member_column.idmeg_face1x(idmc2base, :) ...
-  member_column.idmeg_face1y(idmc2base, :)];
+% 分割後も各区間に元の柱脚・柱頭の梁が登録されている。
+idg1 = [member_column.idmeg_face1x member_column.idmeg_face1y];
 idg2 = [member_column.idmeg_face2x member_column.idmeg_face2y];
 glv = [-inf; member_girder.level];
 max_glv1 = max(reshape(glv(idg1 + 1), size(idg1)), [], 2);
