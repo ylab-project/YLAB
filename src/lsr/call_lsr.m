@@ -13,11 +13,12 @@ function [x, fval, exitflag, com, secdim] = call_lsr(com, options)
 %     fval     - 選択した解の目的関数値
 %     exitflag - 探索の終了状態
 %     com      - 共通データ（探索時は制約分類と制約数を含む）
-%     secdim   - 0反復で選んだ初期断面 [nsec×7]（探索時は空）
+%     secdim   - 初期断面またはLSFRの許容解の評価断面（記録なしは空）
 
 % --- common ---
 secmgr = com.secmgr;
 max_idphase = min(options.maxphase, com.sectionList.getMaxIdPhase() + 1);
+first_lsfr = get_first_lsfr_phase(options.algorithm);
 
 % 診断ロガーを今回実行の設定へ初期化する（診断ファイル未指定なら無効）
 init_logger(options.lsfr_diagnostic_file);
@@ -42,6 +43,11 @@ if ~isempty(options.matfile)
     validate_brb_history(resume);
   end
   resume.history = ensure_lsr_history_info(resume.history);
+  % 以前の履歴には、採用しなかった許容解の記録がない。LSFRを含む
+  % 探索では、新しいフェーズの履歴と同じ項目にそろえる。
+  if isfinite(first_lsfr) && ~isfield(resume.history, 'best_feasible')
+    resume.history(1).best_feasible = struct([]);
+  end
 end
 
 % 保存先の履歴ファイルに既存の履歴がある場合は、探索の前に
@@ -101,7 +107,6 @@ for idtrial = iter_set
   if (options.idtrial_resume == idtrial && exist('resume','var'))
     [x0, history] = load_trial;
     start_idphase = options.idphase_resume;
-    first_lsfr = get_first_lsfr_phase(options.algorithm);
     if isfield(history.initial, 'rank_rc_girder')
       initial = history.initial;
     elseif start_idphase > first_lsfr
@@ -150,7 +155,7 @@ best = select_best_lsr_history(trials.history, options.iter_set, ...
   max_idphase);
 x = best.xvar(:);
 fval = best.fval;
-secdim = [];
+secdim = best.secdim;
 
 % 許容解が見つからなかった場合
 if best.maxvio > PRM.TOL_MAX_VIOLATION

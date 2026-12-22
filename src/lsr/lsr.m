@@ -7,6 +7,8 @@ function [xopt, fopt, exitflag, history] = lsr(xvar, com, history, ...
 %   幅厚比・群種別の復元候補は写像済み断面と対で実評価へ渡す。
 %   LSRは候補の操作値、LSFRは候補の選定断面から書き戻した設計変数で
 %   制約を評価し、採用した値を次反復の基点にする。
+%   LSFRでは採用の有無にかかわらず、最良の許容解を更新したときに
+%   評価時の設計変数と断面を最終出力用に記録する。
 %
 %   入力引数:
 %     xvar    - 初期設計変数（再開時は再開する反復の設計変数）
@@ -18,7 +20,7 @@ function [xopt, fopt, exitflag, history] = lsr(xvar, com, history, ...
 %   出力引数:
 %     xopt, fopt - 選択した設計変数と目的関数値
 %     exitflag   - 探索の終了状態
-%     history    - 各反復の評価値と選択した設計変数
+%     history    - 採用履歴と、LSFRで最良の許容解を更新した記録
 
 first_lsfr = get_first_lsfr_phase(options.algorithm);
 do_lsfr = options.idphase >= first_lsfr;
@@ -225,6 +227,9 @@ for iter = start_iter+1:max_iter+1
       com, options, cache);
     nlist = size(xlist, 1);
     nexec = nexec + sum(isexec);
+    % 次の探索点は最小PFで選び、最良の許容解は全候補から記録する。
+    history.best_feasible = update_best_feasible(history.best_feasible, ...
+      iter, xlist, sdlist, flist, clist, vlist);
   else
     % --- 近傍解生成 ---
     if collect_lsr_timing
@@ -661,7 +666,7 @@ return
   %   探索反復の履歴配列を初期化する。
   %
   %   入力引数:
-  %     なし（外側の max_iter, mx, nc, nvio を参照）
+  %     なし（外側の max_iter, mx, nc, nvio, first_lsfr を参照）
   %
   %   出力引数:
   %     history - 探索反復の履歴
@@ -679,6 +684,10 @@ return
     history.nexec = zeros(max_iter,1);
     history.time = zeros(max_iter,1);
     history.iter = zeros(max_iter,1);
+    % LSFRを含む探索では、LSFRより前のフェーズも同じ項目で保存する。
+    if isfinite(first_lsfr)
+      history.best_feasible = struct([]);
+    end
 
     return
   end
@@ -754,6 +763,11 @@ return
     history.nexec = history.nexec(1:last_index,:);
     history.time = history.time(1:last_index,:);
     history.iter = history.iter(1:last_index,:);
+    % 再開位置までに更新した許容解だけを残す。
+    if isfield(history, 'best_feasible') && ~isempty(history.best_feasible)
+      history.best_feasible([history.best_feasible.iter] > ...
+        history.iter(end)) = [];
+    end
     history = trim_history_info(history, last_index);
     return
   end
@@ -1101,4 +1115,52 @@ return
     return
   end
 %--------------------------------------------------------------------------
+end
+
+function best = update_best_feasible(best, iter, xlist, sdlist, ...
+  flist, clist, vlist)
+%update_best_feasible - LSFRの最良許容解が更新された反復を記録する
+%
+%   best = update_best_feasible(best, iter, xlist, sdlist, flist, ...
+%     clist, vlist) は、許容解を目的関数値、最大違反量の順で比較する。
+%   制約値にNaNがある候補は許容解に含めない。任意の反復から再開できる
+%   ように、改善した時点の記録を残す。
+%
+%   入力引数:
+%     best - このフェーズで最良の許容解を更新した記録
+%     iter - 反復番号
+%     xlist, sdlist - 実評価した設計変数と選定断面
+%     flist, clist, vlist - 各候補の目的関数値、制約値、違反量
+%
+%   出力引数:
+%     best - 今回の反復までの更新記録
+
+% maxはNaNを無視するので、許容解は制約ごとの違反量から判定する。
+ids = find(all(vlist <= PRM.TOL_MAX_VIOLATION, 2));
+if isempty(ids)
+  return
+end
+% 反復内と反復間で最終出力と同じ順序を使い、同値なら先の解を残す。
+maxvio = max(vlist, [], 2);
+id = ids(1);
+for i = 2:numel(ids)
+  j = ids(i);
+  if is_better_lsr_point(flist(j), maxvio(j), flist(id), maxvio(id))
+    id = j;
+  end
+end
+if ~isempty(best) && ~is_better_lsr_point(flist(id), maxvio(id), ...
+    best(end).fval, max(best(end).vio))
+  return
+end
+
+% 同じ設計変数でも製品が異なるため、評価時の断面をそのまま保存する。
+best(end + 1).iter = iter;
+best(end).xvar = xlist(id, :);
+best(end).secdim = sdlist(:, :, id);
+best(end).fval = flist(id);
+best(end).cvec = clist(id, :);
+best(end).vio = vlist(id, :);
+
+return
 end
