@@ -1,91 +1,62 @@
-function [xvar, mapping_info] = findNearestXvar(obj, secdim, ...
+function [xlist, mapping_info] = findNearestXvar(obj, sdlist, ...
   options, initial_guess)
-%findNearestXvar - 断面寸法から変数値を抽出
+%findNearestXvar - 代表断面と変数の対応を使って設計変数を求める
 %
-%   [xvar, mapping_info] = findNearestXvar(obj, secdim, options,
-%   initial_guess) は、断面寸法データから対応する変数値を抽出する。
-%   initial_guessを指定した場合は、代表断面行の規格断面IDを比較し、
-%   変更代表断面に属する変数だけを再計算する。initial_guessを
-%   省略した場合は、既存の全逆写像を実行する。
+%   [xlist, mapping_info] = findNearestXvar(obj, sdlist, options,
+%   initial_guess) は、各形状の代表断面を候補間で同じ順序で取り出す。
+%   基点がある場合は製品行が変わった代表断面に属する変数を更新する。
 %
 %   入力引数:
-%     secdim - 断面寸法データ [nsec×7]
-%     options - オプション構造体
-%     initial_guess - 直前の逆写像結果（.x、.secdim）。省略可能
+%     obj - 断面の近傍を探索するクラス
+%     sdlist - 断面寸法と製品行 [nsec×7×nlist]
+%     options - 断面選定の条件
+%     initial_guess - 基点の設計変数と選定断面（.x、.secdim）。省略可
 %
 %   出力引数:
-%     xvar - 変数値ベクトル [1×nxvar]
-%     mapping_info - 再利用した断面行数と設計変数数
+%     xlist - 候補ごとの設計変数 [nlist×nxvar]
+%     mapping_info - 基点から再利用した断面と変数の数
 
-id_mapper = obj.idMapper_;
-nxvar = id_mapper.nxvar;
-if nargin < 4
-  initial_guess = [];
-end
-use_initial_guess = ~isempty(initial_guess);
-if use_initial_guess
-  representative_rows = id_mapper.idsrep2sec;
-  id_columns = [PRM.MAPPED_SECDIM_SLIST PRM.MAPPED_SECDIM_SECTION];
-  current_section_ids = secdim(representative_rows, id_columns);
-  initial_secdim = initial_guess.secdim;
-  initial_section_ids = initial_secdim(representative_rows, id_columns);
-  changed_srep = any(current_section_ids ~= initial_section_ids, 2);
-  changed_variable_ids = id_mapper.idsrep2var(changed_srep, :);
-  changed_variable_ids = changed_variable_ids(changed_variable_ids > 0);
-  recalculate_variable = false(1, nxvar);
-  recalculate_variable(changed_variable_ids) = true;
-  idsec2srep = id_mapper.idsec2srep;
-  unchanged_rows = true(size(secdim, 1), 1);
-  has_representative = idsec2srep > 0;
-  unchanged_rows(has_representative) = ...
-    ~changed_srep(idsec2srep(has_representative));
-  xvar = initial_guess.x(:)';
+mapper = obj.idMapper_;
+nlist = size(sdlist, 3);
+if nargin >= 4 && ~isempty(initial_guess)
+  % いずれかの候補で変わった代表断面を、全候補で同じ順に処理する。
+  ids = mapper.idsrep2sec;
+  cols = [PRM.MAPPED_SECDIM_SLIST PRM.MAPPED_SECDIM_SECTION];
+  initial_section_ids = initial_guess.secdim(ids, cols);
+  changed_srep = any(sdlist(ids, cols, :) ~= initial_section_ids, [2 3]);
+  vars = mapper.idsrep2var(changed_srep, :);
+  recalculate_variable = false(1, mapper.nxvar);
+  recalculate_variable(vars(vars > 0)) = true;
+  xlist = repmat(initial_guess.x(:)', nlist, 1);
 else
-  unchanged_rows = false(size(secdim, 1), 1);
-  recalculate_variable = true(1, nxvar);
-  xvar = [];
+  recalculate_variable = true(1, mapper.nxvar);
+  xlist = zeros(nlist, mapper.nxvar);
 end
 
-% H形鋼（断面グループは断面リストの鉄骨形状で分ける）
-idsec2shape = id_mapper.idsec2shape;
-idrepwfs2wfs = id_mapper.idrepwfs2wfs;
-secwfs = secdim(idsec2shape == PRM.WFS, :);
-repwfs = secwfs(idrepwfs2wfs, :);
-xvar = obj.findNearestXvarofWfs(repwfs, xvar, options, ...
-  recalculate_variable);
-
-% 角形鋼管
-idrephss2hss = id_mapper.idrephss2hss;
-sechss = secdim(idsec2shape == PRM.HSS, :);
-rephss = sechss(idrephss2hss, :);
-xvar = obj.findNearestXvarofHss(rephss, xvar, options, ...
-  recalculate_variable);
-
-% BRB
-idrepbrbs2brbs = id_mapper.idrepbrbs2brbs;
-secbrbs = secdim(idsec2shape == PRM.BRB, :);
-repbrbs = secbrbs(idrepbrbs2brbs, :);
-xvar = obj.findNearestXvarofBrb(repbrbs, xvar, options, ...
-  recalculate_variable);
-
-% HSR（円形鋼管）
-idrephsr2hsr = id_mapper.idrephsr2hsr;
-sechsr = secdim(idsec2shape == PRM.HSR, :);
-rephsr = sechsr(idrephsr2hsr, :);
-xvar = obj.findNearestXvarofHsr(rephsr, xvar, options, ...
-  recalculate_variable);
-
-% ブレース鋼材（BWFS/BHSS/BHSR）
-is_bsteel = idsec2shape == PRM.BWFS | ...
-  idsec2shape == PRM.BHSS | idsec2shape == PRM.BHSR;
-xvar = obj.findNearestXvarofBraceSteel(secdim, is_bsteel, xvar, ...
+% 同じ形状を使う代表断面を選ぶ。第3次元の候補順は変えない。
+xlist = obj.findNearestXvarofWfs(sdlist(mapper.idrepwfs2sec, :, :), ...
+  xlist, options, recalculate_variable);
+xlist = obj.findNearestXvarofHss(sdlist(mapper.idrephss2sec, :, :), ...
+  xlist, options, recalculate_variable);
+xlist = obj.findNearestXvarofBrb(sdlist(mapper.idrepbrbs2sec, :, :), ...
+  xlist, options, recalculate_variable);
+xlist = obj.findNearestXvarofHsr(sdlist(mapper.idrephsr2sec, :, :), ...
+  xlist, options, recalculate_variable);
+shape = mapper.idsec2shape;
+is_bsteel = shape == PRM.BWFS | shape == PRM.BHSS | shape == PRM.BHSR;
+xlist = obj.findNearestXvarofBraceSteel(sdlist, is_bsteel, xlist, ...
   recalculate_variable);
 
 if nargout >= 2
-  mapping_info = struct;
-  mapping_info.num_section_rows = size(secdim, 1);
-  mapping_info.num_reused_section_rows = sum(unchanged_rows);
-  mapping_info.num_variables = nxvar;
+  mapping_info.num_section_rows = size(sdlist, 1);
+  mapping_info.num_reused_section_rows = 0;
+  if nargin >= 4 && ~isempty(initial_guess)
+    idsec2srep = mapper.idsec2srep;
+    ids = idsec2srep(idsec2srep > 0);
+    mapping_info.num_reused_section_rows = size(sdlist, 1) - ...
+      nnz(changed_srep(ids));
+  end
+  mapping_info.num_variables = mapper.nxvar;
   mapping_info.num_reused_variables = sum(~recalculate_variable);
   mapping_info.num_recomputed_variables = sum(recalculate_variable);
 end

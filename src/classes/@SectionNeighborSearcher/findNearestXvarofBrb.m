@@ -1,25 +1,26 @@
-function xvar = findNearestXvarofBrb(obj, repbrbs, xvar0, ...
+function xlist = findNearestXvarofBrb(obj, repbrbs, xlist0, ...
   ~, recalculate_variable)
 %findNearestXvarofBrb - 製品から材料と系列の公称断面積を取得する
 %
-%   xvar = findNearestXvarofBrb(obj, repbrbs, xvar0, options,
-%   recalculate_variable) は、共有変数を代表断面から集約する。
+%   xlist = findNearestXvarofBrb(obj, repbrbs, xlist0, options,
+%   recalculate_variable) は、代表断面の製品を候補別に集約する。
 %
 %   入力引数:
-%     repbrbs - 代表断面の製品寸法と製品行番号 [nrepbrbs×7]
-%               （製品寸法だけなら3列）
-%     xvar0 - 変更前の設計変数 [1×nxvar]（空なら0で初期化）
+%     obj - 断面の近傍を探索するクラス
+%     repbrbs - 製品寸法と製品行 [nrepbrbs×7×nlist]。寸法だけなら3列
+%     xlist0 - 更新前の設計変数。空なら0で初期化する
 %     options - 未使用
-%     recalculate_variable - 更新する変数のマスク [1×nxvar]
+%     recalculate_variable - 更新する変数の論理配列。省略時は全変数
 %
 %   出力引数:
-%     xvar - 材料IDと公称断面積 (cm²) を設定した設計変数 [1×nxvar]
+%     xlist - 材料IDと公称断面積（cm²）を設定した設計変数 [nlist×nxvar]
 
 mapper = obj.idMapper_;
-if isempty(xvar0)
-  xvar = zeros(1, mapper.nxvar);
+nlist = size(repbrbs, 3);
+if isempty(xlist0)
+  xlist = zeros(nlist, mapper.nxvar);
 else
-  xvar = xvar0(:)';
+  xlist = reshape(xlist0, nlist, []);
 end
 if nargin < 5
   recalculate_variable = true(1, mapper.nxvar);
@@ -28,75 +29,90 @@ vars = mapper.idrepbrbs2var(:, 1:2);
 if isempty(vars) || ~any(recalculate_variable(vars(:)))
   return
 end
+
+% 仮定断面には現在のフェーズ外の製品も指定できる。製品表ごとに
+% 元の行番号との対応を一度調べ、全候補の材料と公称断面積を取り出す。
 lists = mapper.idbrbs2slist(mapper.idrepbrbs2brbs);
-values = zeros(size(vars, 1), 2);
-range = repmat([-inf inf], size(vars, 1), 1);
-idphase = 999;
-for k = 1:size(vars, 1)
-  % 仮定断面には現在のフェーズ外の製品も指定できる。
-  [p, rows] = obj.standardAccessor_.getBrbProducts(lists(k), idphase);
+values = zeros(size(vars, 1), 2, nlist);
+range = repmat([-inf inf], size(vars, 1), 1, nlist);
+for il = reshape(unique(lists), 1, [])
+  group = find(lists == il);
+  [p, rows] = obj.standardAccessor_.getBrbProducts(il, 999);
   if size(repbrbs, 2) >= PRM.MAPPED_SECDIM_SECTION
-    row = find(rows == repbrbs(k, PRM.MAPPED_SECDIM_SECTION), 1);
+    ids = repbrbs(group, PRM.MAPPED_SECDIM_SECTION, :);
+    [~, index] = ismember(ids(:), rows);
   else
-    % 製品寸法だけを渡す公開メソッドでも、同じ製品行を特定する。
-    row = find(all(p.dimension(:, 1:3) == repbrbs(k, 1:3), 2), 1);
-    if isempty(row)
+    % 製品寸法だけを渡す場合も、同じ製品行を特定する。
+    dims = permute(repbrbs(group, 1:3, :), [1 3 2]);
+    [~, index] = ismember(reshape(dims, [], 3), p.dimension(:, 1:3), ...
+      'rows');
+    if any(index == 0)
       error('YLAB:Input:BrbProduct', '指定のBRB製品寸法がありません');
     end
   end
-  if isempty(row)
-    % 仮定断面がない場合は入力の設計変数を使う。
-    p = obj.standardAccessor_.getBrbProducts(lists(k));
-    materials = unique(p.dimension(:, PRM.SECLIST_BRB_PRODUCT));
-    [~, j] = min(abs(materials - repbrbs(k, 1)));
-    is_material = p.dimension(:, PRM.SECLIST_BRB_PRODUCT) == materials(j);
-    areas = unique(p.Anominal(is_material));
-    [~, i] = min(abs(areas - repbrbs(k, 2)));
-    values(k, :) = [materials(j), areas(i)];
-  else
-    material = p.dimension(row, PRM.SECLIST_BRB_PRODUCT);
-    area = p.Anominal(row);
-    values(k, :) = [material, area];
-    if nnz(vars(:, 2) == vars(k, 2)) > 1
-      % 現在の候補で同じ系列を再選定できる区間を求める。
-      active = obj.standardAccessor_.getBrbProducts(lists(k));
-      is_material = active.dimension(:, PRM.SECLIST_BRB_PRODUCT) == ...
-        material;
-      areas = active.Anominal(is_material);
-      lo = max(areas(areas < area));
-      hi = min(areas(areas > area));
-      if ~isempty(lo)
-        range(k, 1) = (lo + area) / 2;
-      end
-      if ~isempty(hi)
-        range(k, 2) = (hi + area) / 2;
-      end
+  product = [p.dimension(:, PRM.SECLIST_BRB_PRODUCT) p.Anominal];
+  selected = zeros(numel(index), 2);
+  selected(index > 0, :) = product(index(index > 0), :);
+
+  % 別のリストの代表断面と面積を共有する場合も、隣の系列を調べる。
+  idrep = find(cellfun(@numel, mapper.idvar2srep(vars(group, 2))) > 1);
+  if ~isempty(idrep) || any(index == 0)
+    active = obj.standardAccessor_.getBrbProducts(il);
+    material = active.dimension(:, PRM.SECLIST_BRB_PRODUCT);
+  end
+  if any(index == 0)
+    % 仮定断面がない行は、入力の材料と面積に近い現フェーズの値を使う。
+    materials = unique(material);
+    target = permute(repbrbs(group, 1:2, :), [1 3 2]);
+    target = reshape(target, [], 2);
+    for k = reshape(find(index == 0), 1, [])
+      [~, j] = min(abs(materials - target(k, 1)));
+      areas = unique(active.Anominal(material == materials(j)));
+      [~, i] = min(abs(areas - target(k, 2)));
+      selected(k, :) = [materials(j) areas(i)];
+    end
+  end
+  values(group, :, :) = permute(reshape(selected, [], nlist, 2), [1 3 2]);
+
+  % 同じ面積変数を使う製品は、現フェーズの隣の系列との中点まで
+  % 同じ製品を復元できる。仮定断面がない行は範囲を制限しない。
+  index = reshape(index, [], nlist);
+  for i = reshape(idrep, 1, [])
+    k = group(i);
+    for row = unique(index(i, index(i, :) > 0))
+      areas = active.Anominal(material == product(row, 1));
+      area = product(row, 2);
+      lo = max([-inf; (areas(areas < area) + area) / 2]);
+      hi = min([inf; (areas(areas > area) + area) / 2]);
+      range(k, 1, index(i, :) == row) = lo;
+      range(k, 2, index(i, :) == row) = hi;
     end
   end
 end
+
+% 共有変数は代表断面間で集約する。偶数個なら中央の小さい方を採る。
 for dim = 1:2
-  for iv = reshape(unique(vars(:, dim)), 1, [])
-    if recalculate_variable(iv)
-      group = vars(:, dim) == iv;
-      v = values(group, dim);
-      % 異なる系列の面積を共有する場合は中央の系列値を採る。
-      v = sort(v);
-      target = v(ceil(numel(v) / 2));
-      if dim == 2 && any(v ~= target)
-        % 下側の中点は小さい系列に属し、上側の中点はこの系列に属す。
-        lo = max(range(group, 1));
-        hi = min(range(group, 2));
-        same = v(v > lo & v <= hi);
+  ids = unique(vars(:, dim));
+  for iv = reshape(ids(recalculate_variable(ids)), 1, [])
+    group = find(vars(:, dim) == iv);
+    v = sort(reshape(values(group, dim, :), [], nlist), 1);
+    target = v(ceil(numel(group) / 2), :);
+    if dim == 2
+      % 共有面積が異なる系列に写る候補だけで、製品を復元できる
+      % 共通範囲を調べる。下側の中点は小さい系列に属する。
+      for j = find(v(1, :) ~= v(end, :))
+        lo = max(range(group, 1, j));
+        hi = min(range(group, 2, j));
+        same = v(v(:, j) > lo & v(:, j) <= hi, j);
         if ~isempty(same)
-          [~, j] = min(abs(same - target));
-          target = same(j);
+          [~, i] = min(abs(same - target(j)));
+          target(j) = same(i);
         elseif lo < hi
-          % どの系列値も区間内にない場合は境界で同じ製品を復元する。
-          target = hi;
+          target(j) = hi;
         end
       end
-      xvar(iv) = target;
     end
+    xlist(:, iv) = target(:);
   end
 end
 

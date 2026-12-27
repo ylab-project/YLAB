@@ -1768,24 +1768,24 @@ classdef SectionManager < handle
         xlist, options, initial_guess, com);
     end
 
-    function [xvar, mapping_info] = findNearestXvar( ...
-        secmgr, secdim, options, initial_guess)
-      %findNearestXvar - 断面寸法から変数値を抽出
+    function [xlist, mapping_info] = findNearestXvar(secmgr, sdlist, ...
+        options, initial_guess)
+      %findNearestXvar - 選定断面から候補ごとの設計変数を求める
       %
-      %   [xvar, mapping_info] = findNearestXvar(secmgr, secdim, options,
-      %   initial_guess) は、断面寸法データから対応する変数値を抽出する。
-      %   initial_guess指定時は変更代表断面だけを再計算する。
-      %   initial_guessを省略した場合は、既存の全逆写像を実行する。
+      %   [xlist, mapping_info] = findNearestXvar(secmgr, sdlist, options,
+      %     initial_guess) は、候補ごとの設計変数を入力順に返す。
+      %   基点を指定した場合は、いずれかの候補で製品行が変わった
+      %   代表断面に対応する変数だけを全候補で計算し直す。
       %
       %   入力引数:
       %     secmgr - 断面管理オブジェクト
-      %     secdim - 断面寸法データ [nsec×7]
+      %     sdlist - 断面寸法と製品行 [nsec×7×nlist]
       %     options - 共通オプション
-      %     initial_guess - 直前の逆写像結果（.x、.secdim）。省略可能
+      %     initial_guess - 基点の設計変数と選定断面（.x、.secdim）。省略可
       %
       %   出力引数:
-      %     xvar - 変数値ベクトル [1×nxvar]
-      %     mapping_info - 再利用した断面行数と設計変数数
+      %     xlist - 候補ごとの設計変数 [nlist×nxvar]
+      %     mapping_info - 断面行と変数の総数・再利用数、再計算した変数の数
       %
       %   参考:
       %     SectionNeighborSearcher.findNearestXvar
@@ -1794,12 +1794,14 @@ classdef SectionManager < handle
         initial_guess = [];
       end
       if nargout >= 2
-        [xvar, mapping_info] = secmgr.neighborSearcher ...
-          .findNearestXvar(secdim, options, initial_guess);
+        [xlist, mapping_info] = secmgr.neighborSearcher ...
+          .findNearestXvar(sdlist, options, initial_guess);
       else
-        xvar = secmgr.neighborSearcher.findNearestXvar( ...
-          secdim, options, initial_guess);
+        xlist = secmgr.neighborSearcher.findNearestXvar( ...
+          sdlist, options, initial_guess);
       end
+
+      return
     end
 
     function xvar = findNearestXvarofWfs(secmgr, repwfs, xvar0, options)
@@ -1846,26 +1848,29 @@ classdef SectionManager < handle
         rephss, xvar0, options);
     end
 
-    function xvar = findNearestXvarofBrb(secmgr, repbrbs, xvar0, options)
-      %findNearestXvarofBrb - BRB断面の最近傍変数値を検索
-      %   xvar = findNearestXvarofBrb(secmgr, repbrbs, xvar0, options) は、
-      %   BRB断面の代表断面から最近傍の変数値を検索します。
+    function xlist = findNearestXvarofBrb(secmgr, repbrbs, xlist0, options)
+      %findNearestXvarofBrb - BRBの代表断面から候補ごとの設計変数を求める
       %
-      %   参考:
-      %     SectionNeighborSearcher.findNearestXvarofBrb
+      %   xlist = findNearestXvarofBrb(secmgr, repbrbs, xlist0, options)
+      %   は、各候補の材料IDと公称断面積を更新する。
       %
       %   入力引数:
       %     secmgr - 断面管理オブジェクト
-      %     repbrbs - BRB代表断面の寸法データ
-      %     xvar0 - 初期変数値（空の場合はゼロ初期化）
-      %     options - オプション構造体
+      %     repbrbs - BRB代表断面の製品寸法と製品行 [nrepbrbs×7×nlist]
+      %               寸法だけを指定する場合は3列
+      %     xlist0 - 更新前の設計変数 [nlist×nxvar]。空なら0で初期化する
+      %     options - 共通オプション（未使用）
       %
       %   出力引数:
-      %     xvar - 最近傍の変数値ベクトル [1×nxvar]
+      %     xlist - 更新後の設計変数 [nlist×nxvar]
+      %
+      %   参考:
+      %     SectionNeighborSearcher.findNearestXvarofBrb
 
-      % SectionNeighborSearcherに委譲
-      xvar = secmgr.neighborSearcher.findNearestXvarofBrb(...
-        repbrbs, xvar0, options);
+      xlist = secmgr.neighborSearcher.findNearestXvarofBrb( ...
+        repbrbs, xlist0, options);
+
+      return
     end
 
     %% 近傍探索系メソッド（委譲のみ）
