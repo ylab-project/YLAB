@@ -310,7 +310,7 @@ else
 end
 
 %% 梁せいの差制約（呼称寸法）
-% 選ばれた断面の公称せいを断面リストから読み、実寸と同じ断面の組で
+% 選ばれた断面の呼称せいを断面リストから読み、実寸と同じ断面の組で
 % 差を取る。
 if coptions.consider_girder_height_gap_var
   idsec = unique(idsecHgap);

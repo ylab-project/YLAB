@@ -188,8 +188,8 @@ classdef PRM
     SECDIM_WFS_B = 2      % B実寸法
     SECDIM_WFS_TW = 3     % tw実寸法
     SECDIM_WFS_TF = 4     % tf実寸法
-    SECDIM_WFS_H_NOM = 6  % H公称値（nominal）
-    SECDIM_WFS_B_NOM = 7  % B公称値（nominal）
+    SECDIM_WFS_H_NOM = 6  % 呼称せい
+    SECDIM_WFS_B_NOM = 7  % 呼称幅
     
     %% secdim配列の列インデックス（HSS断面用）
     SECDIM_HSS_D = 1      % D実寸法

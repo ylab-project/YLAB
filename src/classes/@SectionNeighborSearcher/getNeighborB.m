@@ -2,7 +2,7 @@ function [vup, vdw] = getNeighborB(obj, value, idvar)
 %getNeighborB - フランジ幅Bの近傍候補を選べる候補断面から取得する
 %
 %   [vup, vdw] = getNeighborB(obj, value, idvar) は、対象変数を使う
-%   代表断面が選べる候補断面の公称幅から、現在値より大きい最小値と
+%   代表断面が選べる候補断面の呼称幅から、現在値より大きい最小値と
 %   小さい最大値を返す。
 %
 %   入力引数:

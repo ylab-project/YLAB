@@ -3,7 +3,7 @@ function xlist = restore_column_diameter_gap(xlist0, Dgap, ...
 %restore_column_diameter_gap - 柱外径差違反の復元候補を生成する
 %
 %   xlist = restore_column_diameter_gap(xlist0, Dgap, secmgr,
-%     isvar, options) は、角形鋼管の外径とH形鋼柱の公称せいを近傍の
+%     isvar, options) は、角形鋼管の外径とH形鋼柱の呼称せいを近傍の
 %   候補から選ぶ。独立した変数の組ごとに最大違反量、寸法変更量の
 %   順で最小化し、固定変数を維持した候補を後段の評価へ渡す。
 %
@@ -126,7 +126,7 @@ if all(condgap<=options.tau)
 end
 
 % 固定変数は現在値のみ。角形鋼管は上下1サイズ、H形鋼柱は既存の
-% 公称せいの近傍を使い、候補間を補間した寸法は生成しない。
+% 呼称せいの近傍を使い、候補間を補間した寸法は生成しない。
 idx2v = unique(idg2v);
 nv = length(idx2v);
 cands = cell(nv,1);

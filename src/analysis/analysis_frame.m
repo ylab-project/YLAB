@@ -10,7 +10,7 @@ function [msprop, dvec, dnode, felement, ignored_moment, ...
 %   確定済みの断面寸法 secdim と共通オブジェクト com から、部材断面性能・
 %   剛性行列を組み立て、荷重ケースごとの変位解析・部材応力算定・
 %   重ね合わせを行い、
-%   公称部材レベルの設計応力度および関連諸元を算出する。引張ブレースの
+%   名目部材レベルの設計応力度および関連諸元を算出する。引張ブレースの
 %   圧縮除去および支点浮き上がりの収束ループを内部に含む。
 %
 %   入力引数:
@@ -27,20 +27,20 @@ function [msprop, dvec, dnode, felement, ignored_moment, ...
 %     felement - 等価節点荷重（要素荷重起因） [nnode x 6 x nlc]
 %     ignored_moment - 回転剛性のない節点自由度で0にしたモーメント
 %                      [nnode x 6 x nlc]
-%     stn      - 公称部材の応力度（一般位置） 構造体
-%     stcn     - 公称部材の応力度（中央位置） 構造体
+%     stn      - 名目部材の応力度（一般位置） 構造体
+%     stcn     - 名目部材の応力度（中央位置） 構造体
 %     Mc       - 部材中央曲げモーメント（重ね合わせ後）
 %     C        - 許容応力度計算用の係数（端部用）
 %     vix      - 軸力による全塑性曲げ低下率（X方向）
 %     viy      - 軸力による全塑性曲げ低下率（Y方向）
 %     rvec     - 部材端応力ベクトル（重ね合わせ後） [ns6 x nlc]
 %     rs       - 部材応力（重ね合わせ後） [nme x 12 x nlc]
-%     dfn      - 公称部材の設計応力（重ね合わせ後）
+%     dfn      - 名目部材の設計応力（重ね合わせ後）
 %     rvec0    - 部材端応力ベクトル（ケース別・重ね合わせ前）
 %     rs0      - 部材応力（ケース別・重ね合わせ前）
 %     rs_analysis0 - 部材応力（ケース別・解析基底）
 %     Mc0      - 部材中央曲げモーメント（ケース別）
-%     dfn0     - 公称部材の設計応力（ケース別）
+%     dfn0     - 名目部材の設計応力（ケース別）
 %     state    - 収束状態（sup.islifted, tb.iscompressed 等の構造体）
 %     sw       - 自重情報（sw.ar, sw.f, sw.M0 等の構造体）
 %     lf       - 両端フェイス長（柱X/柱Y/梁） 構造体
@@ -61,7 +61,7 @@ function [msprop, dvec, dnode, felement, ignored_moment, ...
 %     floor    - 解析に用いた階データ
 %     Cng      - 名目梁の4検定位置の修正係数C [nng×4×nlc]
 %     Cnc      - 名目柱の修正係数C [nnc×2×nlc]（局所y・z軸まわり）
-%     nomgc    - 公称梁の検定位置情報（lb, xc, Mcn, Ncn 等）
+%     nomgc    - 名目梁の検定位置情報（lb, xc, Mcn, Ncn 等）
 %     Fs       - 全断面の材料F値 [nsec×1] (N/mm²)
 %     isSNsec  - SN材の断面 [nsec×1]
 %     joint_stiff - 柱の端部の回転剛性 [nmec×4] (N.mm/rad)

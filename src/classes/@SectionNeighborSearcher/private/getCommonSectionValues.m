@@ -7,7 +7,7 @@ function values = getCommonSectionValues(obj, idrep2sec, idim)
 %   入力引数:
 %     obj       - 断面の近傍を探索するクラス
 %     idrep2sec - 対象変数を共有する代表断面に対応する断面番号 [n×1]
-%     idim      - 公称せいまたはBRB材料IDを格納する寸法列の番号
+%     idim      - 呼称せいまたはBRB材料IDを格納する寸法列の番号
 %
 %   出力引数:
 %     values - 昇順の共通値 [m×1]。代表断面または共通値がない場合は空

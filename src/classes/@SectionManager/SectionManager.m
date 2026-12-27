@@ -879,9 +879,9 @@ classdef SectionManager < handle
       st = secmgr.standardAccessor.getStandardV2(idslist);
     end
 
-    % 公称値（呼び寸）取得
+    % 呼称寸法の取得
     function Hnominal = getHnominal(secmgr, idslist)
-      %getHnominal - H形鋼のせいの公称値を取得する
+      %getHnominal - H形鋼の呼称せいを取得する
       %
       %   Hnominal = getHnominal(secmgr, idslist)
       %
@@ -890,11 +890,11 @@ classdef SectionManager < handle
       %     idslist - 断面リストID
       %
       %   出力引数:
-      %     Hnominal - H形鋼の公称せい (mm)
+      %     Hnominal - H形鋼の呼称せい (mm)
       Hnominal = secmgr.standardAccessor.getNominalH(idslist);
     end
     function Bnominal = getBnominal(secmgr, idslist)
-      %getBnominal - H形鋼の幅の公称値を取得する
+      %getBnominal - H形鋼の呼称幅を取得する
       %
       %   Bnominal = getBnominal(secmgr, idslist)
       %
@@ -903,7 +903,7 @@ classdef SectionManager < handle
       %     idslist - 断面リストID
       %
       %   出力引数:
-      %     Bnominal - H形鋼の公称幅 (mm)
+      %     Bnominal - H形鋼の呼称幅 (mm)
       Bnominal = secmgr.standardAccessor.getNominalB(idslist);
     end
 
@@ -1641,7 +1641,7 @@ classdef SectionManager < handle
       %
       %   入力引数:
       %     secmgr - 断面管理オブジェクト
-      %     xvar - 設計変数（公称値、行または列ベクトル）
+      %     xvar - 設計変数（せいと幅は呼称寸法、行または列ベクトル）
       %     idslist - 断面リストID (スカラー)
       %     options - オプション構造体（tolHgap、tolBgapを含む）
       %

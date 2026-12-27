@@ -1,14 +1,14 @@
 function val = getNominalB(obj, idsList)
-% getNominalB - H形鋼のB公称値を取得
+% getNominalB - H形鋼の呼称幅を取得
 %
-% H形鋼（WFS）断面リストのB寸法公称値（呼び寸法）を取得する。
+% H形鋼（WFS）断面リストの呼称幅を取得する。
 % 例: H400x200の場合、200を返す。
 %
 % 入力:
 %   idsList - 断面リストID（スカラー）
 %
 % 出力:
-%   val - B公称値の配列（1 x n）
+%   val - 呼称幅の配列（1 x n）
 %         WFS以外の断面タイプの場合は空配列
 
 if obj.secList_.section_type(idsList) == PRM.WFS

@@ -159,11 +159,11 @@ return
   function output_member_tb(inb, isb)
   %output_member_tb - TB（メーカー製品引張ブレース）用の出力処理
   %
-  %   output_member_tb(inb, isb) は、TBブレース1呼称分の
+  %   output_member_tb(inb, isb) は、TBの名目ブレース1本分の
   %   断面符号行・ラベル行・Ab/Aeデータ行を scbbody に追記する。
   %
   %   入力引数:
-  %     inb - 呼称ブレースインデックス
+  %     inb - 名目ブレースインデックス
   %     isb - 断面リストインデックス
     ibij_ = nominal_brace.idmeb(inb, :);
     nz_cols_ = find(ibij_ > 0);
@@ -281,11 +281,11 @@ return
   function output_member_steel(inb, isb)
   %output_member_steel - 鋼材ブレース（BWFS/BHSS/BHSR）用の出力処理
   %
-  %   output_member_steel(inb, isb) は、鋼材ブレース1呼称分の
+  %   output_member_steel(inb, isb) は、鋼材の名目ブレース1本分の
   %   断面符号行・ラベル行・Ab/Aeデータ行を scbbody に追記する。
   %
   %   入力引数:
-  %     inb - 呼称ブレースインデックス
+  %     inb - 名目ブレースインデックス
   %     isb - 断面リストインデックス
     ibij_ = nominal_brace.idmeb(inb, :);
     nz_cols_ = find(ibij_ > 0);
@@ -433,12 +433,12 @@ return
   function output_member_brb(inb, isb)
   %output_member_brb - 座屈拘束ブレース（BRB）用の出力処理
   %
-  %   output_member_brb(inb, isb) は、BRB1呼称分の断面符号行・
+  %   output_member_brb(inb, isb) は、BRBの名目ブレース1本分の断面符号行・
   %   空白継続行・ラベル行・Ag/L1データ行を scbbody に追記する。
   %   Lk>Lkmax の場合はブロック末尾に警告714行も追記する。
   %
   %   入力引数:
-  %     inb - 呼称ブレースインデックス
+  %     inb - 名目ブレースインデックス
   %     isb - 断面リストインデックス
     ibij_ = nominal_brace.idmeb(inb, :);
     nz_cols_ = find(ibij_ > 0);
@@ -593,7 +593,7 @@ return
   %   圧縮ともに ft（長期 F/1.5、短期 F）を許容応力度として用いる。
   %
   %   入力引数:
-  %     inb - 呼称ブレースインデックス
+  %     inb - 名目ブレースインデックス
   %     ib  - ブレース部材インデックス
   %     A   - 断面積 [mm^2]
   %     F   - F値 [N/mm^2]
@@ -655,7 +655,7 @@ return
   %   全荷重ケースで有意な引張軸力がなければ true を返す。
   %
   %   入力引数:
-  %     inb - 呼称ブレースインデックス
+  %     inb - 名目ブレースインデックス
   %     ib  - ブレース部材インデックス
   %
   %   出力引数:
@@ -777,7 +777,7 @@ return
   %   軸力を kN 単位で返す。
   %
   %   入力引数:
-  %     inb - 呼称ブレースインデックス
+  %     inb - 名目ブレースインデックス
   %     ib  - ブレース部材インデックス（検定比参照用）
   %
   %   出力引数:
@@ -855,7 +855,7 @@ return
   %   圧縮側はゼロのまま返す。
   %
   %   入力引数:
-  %     inb      - 呼称ブレースインデックス
+  %     inb      - 名目ブレースインデックス
   %     ib       - ブレース部材インデックス
   %     A        - 断面積 [mm^2]
   %     F        - F値 [N/mm^2]
@@ -901,7 +901,7 @@ return
   function force = get_axial_force_init(inb, ib)
   %get_axial_force_init - 名目ブレースの一次軸力を取得
   %
-  %   force = get_axial_force_init(inb, ib) は、呼称ブレース内の
+  %   force = get_axial_force_init(inb, ib) は、名目ブレース内の
   %   指定片に対応する dfn0 の軸力を部材応力表の符号で返す。
     inm_ = nominal_brace.idnominal(inb);
     icomp_ = get_axial_component(inb, ib);
@@ -911,7 +911,7 @@ return
   function force = get_axial_force_combo(inb, ib, ilc)
   %get_axial_force_combo - 名目ブレースの組合せ軸力を取得
   %
-  %   force = get_axial_force_combo(inb, ib, ilc) は、呼称
+  %   force = get_axial_force_combo(inb, ib, ilc) は、名目
   %   ブレース内の指定片に対応する dfn の軸力を返す。
     inm_ = nominal_brace.idnominal(inb);
     icomp_ = get_axial_component(inb, ib);
@@ -921,7 +921,7 @@ return
   function icomp = get_axial_component(inb, ib)
   %get_axial_component - 名目ブレース内の片に対応する軸力列
   %
-  %   icomp = get_axial_component(inb, ib) は、呼称ブレース内の
+  %   icomp = get_axial_component(inb, ib) は、名目ブレース内の
   %   1片目を i端軸力列、2片目を j端軸力列へ対応させる。
     ibij_ = nominal_brace.idmeb(inb, :);
     nz_cols_ = find(ibij_ > 0);

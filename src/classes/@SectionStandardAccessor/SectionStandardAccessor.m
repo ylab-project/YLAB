@@ -1,14 +1,14 @@
 classdef SectionStandardAccessor < handle
 % SectionStandardAccessor - 断面規格値アクセサークラス
 %
-% 断面リストから各寸法の規格値（標準値・公称値）と、断面ごとに
+% 断面リストから各寸法の規格値（標準値・呼称寸法）と、断面ごとに
 % 選べる候補断面を取得する専門クラス。候補断面の有効断面フラグを
 % 保持し、SectionConstraintValidatorが制限の判定結果を書き込む。
 %
 % 用語の定義:
 %   - Standard値（規格実寸法）: 規格で定められた実際の
 %     寸法値（例：398mm）
-%   - Nominal値（公称値）: 丸められた呼び寸法（例：H400）
+%   - Nominal値（呼称寸法）: 実寸を丸めた寸法（例：H400）
 %   - SectionDimension: (H, B, tw, tf)の組み合わせで
 %     特定の断面を定義
 %
@@ -18,8 +18,8 @@ classdef SectionStandardAccessor < handle
 %   currentBrbSelection - 座屈長さを固定して直前に選んだ製品と選定条件
 %
 % Methods:
-%   getNominalH - H形鋼のH公称値取得
-%   getNominalB - H形鋼のB公称値取得
+%   getNominalH - H形鋼の呼称せいを取得
+%   getNominalB - H形鋼の呼称幅を取得
 %   getCurrentWfsRows - 共通の呼称せいと規格表の有効行を取得
 %   getWfsDimension - 規格表の行番号に対応するH形鋼の寸法取得
 %   getStandardTw - H形鋼のtw規格値取得

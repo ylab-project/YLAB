@@ -8,8 +8,8 @@ function [conhgapsec, Hgapsec] = calc_girder_height_gap_section(H, ...
 %   値にする。
 %
 %   入力引数:
-%     H          - 断面ごとの梁せい [nsec×1] (mm)。公称せいで評価する
-%                  場合は公称せい、実寸で評価する場合は実せいを渡す
+%     H          - 断面ごとの梁せい [nsec×1] (mm)。呼称せいで評価する
+%                  場合は呼称せい、実寸で評価する場合は実せいを渡す
 %     idHgap2sec - 梁せい差を評価する断面番号の組 [ngap×2]
 %     options    - 共通オプション（reqHgap: 必要な梁せい差 (mm)、
 %                  tolHgap: 同じ梁せいとみなす差 (mm)）

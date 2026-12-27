@@ -454,8 +454,8 @@ for it = 1:n_target
   rank_value(is_ok) = area_sum(is_ok);
   [~, ord] = sortrows([double(~is_ok), rank_value, dist_all]);
 
-  % 上位5件をxvarに書き出し。梁幅の設計変数は公称幅なので、選んだ
-  % 候補断面の公称幅を書く
+  % 上位5件をxvarに書き出し。梁幅の設計変数は呼称幅なので、選んだ
+  % 候補断面の呼称幅を書く
   n_top = min(n, 5);
   idvars_beam = idsec2var_(isec_beam, :);
   best_idx = ord(1);

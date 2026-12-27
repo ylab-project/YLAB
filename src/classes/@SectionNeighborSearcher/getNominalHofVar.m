@@ -1,8 +1,8 @@
 function [Hset, rows] = getNominalHofVar(obj, idvar)
-%getNominalHofVar - 梁せいの変数で選べる共通の公称せいを取得する
+%getNominalHofVar - 梁せいの変数で選べる共通の呼称せいを取得する
 %
 %   [Hset, rows] = getNominalHofVar(obj, idvar) は、対象の変数を使う
-%   H形鋼の代表断面ごとに、その代表断面が選べる候補断面の公称せいを
+%   H形鋼の代表断面ごとに、その代表断面が選べる候補断面の呼称せいを
 %   調べ、すべての代表断面に共通する値を返す。
 %
 %   入力引数:
@@ -10,7 +10,7 @@ function [Hset, rows] = getNominalHofVar(obj, idvar)
 %     idvar - 梁せいの設計変数の番号
 %
 %   出力引数:
-%     Hset - 共通の公称せい [n×1] (mm)、昇順。対象変数を梁せいに
+%     Hset - 共通の呼称せい [n×1] (mm)、昇順。対象変数を梁せいに
 %            使う代表断面がない場合と、共通する値がない場合は空
 %     rows - 共有する代表断面の番号順、Hsetの順に並べた規格表の行番号
 %            {代表断面数×n}。共有しない場合は空

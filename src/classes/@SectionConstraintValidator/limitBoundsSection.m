@@ -17,7 +17,7 @@ function limitBoundsSection(obj)
 %     関連: SectionConstraintValidator, updateGlobalBounds
 
 % 列は変数種別、断面リストの鉄骨形状、候補断面の寸法列。H形鋼のせいと
-% 幅は公称値の列、座屈拘束ブレースの材料は製品種別IDの列で比べる。
+% 幅は呼称寸法の列、座屈拘束ブレースの材料は製品種別IDの列で比べる。
 % 公称断面積は寸法の配列になく製品表から採るので、寸法列を0とする。
 vdim = [PRM.WFS_H PRM.WFS PRM.SECDIM_WFS_H_NOM
   PRM.WFS_B PRM.WFS PRM.SECDIM_WFS_B_NOM

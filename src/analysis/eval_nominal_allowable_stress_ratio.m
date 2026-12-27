@@ -429,7 +429,7 @@ function [gri, grj, gsi, gsj] = mirror_arrangement( ...
 %
 %   入力引数:
 %     isgmirrored - ミラーフラグ [ng×1]
-%     idmg2ng     - 梁→公称梁番号 [ng×1]
+%     idmg2ng     - 梁→名目梁番号 [ng×1]
 %     ngsub       - サブ部材数 [nng×1]
 %     gri, grj    - i/j端曲げ応力比 [nng×ncol]
 %     gsi, gsj    - i/j端せん断応力比 [nng×ncol]

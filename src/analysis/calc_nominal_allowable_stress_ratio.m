@@ -1,7 +1,7 @@
 function [ration, fcn, fbny, fbnz] = ...
   calc_nominal_allowable_stress_ratio(st, ftn, fcn, fbny, fbnz, fsn, ...
   nmtype, Ncn, An, girder_axial_mask, axial_tension)
-%calc_nominal_allowable_stress_ratio - 公称許容応力度比の算定
+%calc_nominal_allowable_stress_ratio - 名目部材の許容応力度比の算定
 %
 %   [ration, fcn, fbny, fbnz] = calc_nominal_allowable_stress_ratio(...)
 %   は、端部軸力が引張となる位置でfcn・fbny・fbnzをftnへ置換し、

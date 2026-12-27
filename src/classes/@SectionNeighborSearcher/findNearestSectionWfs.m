@@ -9,22 +9,22 @@ function [wfsec, repwfs, id] = findNearestSectionWfs(obj, xvar, ...
 %
 %   断面選択アルゴリズム:
 %     0. 梁せいの目標値: 可変な梁せいは、同じ変数を梁せいに使う
-%        全代表断面に共通する公称せいのうち最も近い値へ移す
-%     1. 完全一致チェック: 目標値（公称値）と候補断面（公称値）を比較
-%     2. 可変なHは目標の公称せい、固定Hは許容差内を優先してBを選ぶ
+%        全代表断面に共通する呼称せいのうち最も近い値へ移す
+%     1. 完全一致チェック: 目標値（呼称寸法）と候補断面（呼称寸法）を比較
+%     2. 可変なHは目標の呼称せい、固定Hは許容差内を優先してBを選ぶ
 %     3. 板厚選択: 実寸値ベースの幅厚比で最適な板厚を選択
 %     4. 最終出力: 実寸値を返す（secdimlistの列1-5）
 %
 %   データ取り扱いルール:
-%     - xvar: 公称値（入力）
+%     - xvar: せいと幅は呼称寸法、板厚は実寸値（入力）
 %     - secdimlist(:,1:5): 実寸値
-%     - secdimlist(:,6:7): 公称値（H_nom, B_nom）
+%     - secdimlist(:,6:7): 呼称せいと呼称幅（H_nom, B_nom）
 %     - 幅厚比計算: 常に実寸値を使用
 %     - repwfs, wfsec: 実寸値（出力）
 %
 %   入力引数:
 %     obj           - 断面の近傍を探索するクラス
-%     xvar          - 設計変数（公称値、行または列ベクトル）
+%     xvar          - 設計変数（せいと幅は呼称寸法、行または列ベクトル）
 %     idslist       - 断面リストID (スカラー)
 %     options       - 断面選定の設定（tolHgap、tolBgap）
 %     initial_guess - 直前の設計変数と選定断面（.x、.secdim）。省略可能
@@ -96,7 +96,7 @@ repHBnominal(~is_small_H, 2) = round(repHBnominal(~is_small_H, ...
   2) / 50) * 50;
 
 % 可変な梁せいの目標値は、同じ変数を梁せいに使う全代表断面に共通する
-% 公称せいのうち最も近い値とする。等距離なら小さい側を採る。固定した
+% 呼称せいのうち最も近い値とする。等距離なら小さい側を採る。固定した
 % 梁せいは入力値を目標値とする。
 rows = cell(nrepwfs, 1);
 idvarH = idrepwfs2var(changed_idx, PRM.SECDIM_WFS_H);
@@ -136,8 +136,8 @@ for id_ = changed_idx(:)'
   end
 
   % 寸法値と幅厚比の事前計算
-  H_nom_values = secdimlist(:, PRM.SECDIM_WFS_H_NOM);  % 公称値
-  B_nom_values = secdimlist(:, PRM.SECDIM_WFS_B_NOM);  % 公称値
+  H_nom_values = secdimlist(:, PRM.SECDIM_WFS_H_NOM);  % 呼称せい
+  B_nom_values = secdimlist(:, PRM.SECDIM_WFS_B_NOM);  % 呼称幅
   H_actual_values = secdimlist(:, 1);  % 実寸
   B_actual_values = secdimlist(:, 2);  % 実寸
   tw_values = secdimlist(:, 3);
@@ -146,12 +146,12 @@ for id_ = changed_idx(:)'
   rtf_values = B_actual_values ./ tf_values;  % フランジ幅厚比（実寸）
 
   % 設計変数から目標値を取得
-  H_target = repHBnominal(id_, 1);  % H公称値（丸め処理済み）
-  B_target = repHBnominal(id_, 2);  % B公称値（丸め処理済み）
+  H_target = repHBnominal(id_, 1);  % 呼称せい（丸め処理済み）
+  B_target = repHBnominal(id_, 2);  % 呼称幅（丸め処理済み）
   tw_target = repwfs(id_, 3);  % 板厚（xvarから初期化済み）
   tf_target = repwfs(id_, 4);  % 板厚（xvarから初期化済み）
 
-  % 完全一致をチェック（H,Bは目標値と公称値で比較、板厚は実寸値）
+  % 完全一致をチェック（H,Bは目標値と呼称寸法で比較、板厚は実寸値）
   exact_match = (H_target == H_nom_values) & ...
     (B_target == B_nom_values) & (tw_target == tw_values) & ...
     (tf_target == tf_values);
@@ -159,7 +159,7 @@ for id_ = changed_idx(:)'
   if any(exact_match)
     idx_found = find(exact_match, 1);
   else
-    % Step 1: 梁せいの条件を満たす候補から最も近い公称幅を選ぶ
+    % Step 1: 梁せいの条件を満たす候補から最も近い呼称幅を選ぶ
     if obj.isvar_(idrepwfs2var(id_, PRM.SECDIM_WFS_H))
       % 梁せいが可変なら、目標の呼称せいと一致する候補に限る。
       isGivenH = H_nom_values == H_target;
@@ -177,7 +177,7 @@ for id_ = changed_idx(:)'
       [~, idx_HB] = min(abs(H_nom_values - H_target));
     end
 
-    % 選択したH,B値を取得（公称値と実寸値）
+    % 選択したH,B値を取得（呼称寸法と実寸値）
     B_nom_selected = B_nom_values(idx_HB);
     H_actual_selected = H_actual_values(idx_HB);
     B_actual_selected = B_actual_values(idx_HB);
