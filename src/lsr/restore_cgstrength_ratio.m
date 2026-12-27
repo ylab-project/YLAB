@@ -93,7 +93,6 @@ function  xlist = restore_individual(xvar, secdim, vix, viy, ...
 %     xlist - 候補の設計変数配列
 
 % 計算の準備
-tol = options.tolRestoreCgr;
 stype = secmgr.idsec2stype;
 idn_cgsr = cgsr.idnode;
 vtype = secmgr.idvar2vtype;
@@ -109,12 +108,14 @@ Fs = secmgr.extractSectionMaterialF(secdim, matF);
 Fm = Fs(idm2s);
 
 % 柱梁耐力比の算定
+% 制約の計算と同じ余裕率を加えて、違反かどうかを判定する。
 concgsr = calc_cgstrength_ratio(Zpym, Zpzm, vix, viy, idn_cgsr, ...
   idm2n, idmc2m, mtype, Fm, cxl, cgsr.isxdir_member, ...
   cgsr.isydir_member, cgsr.istarget);
+concgsr = concgsr+options.coptions.alfa_joint_strength_ratio;
 concgsr = reshape(concgsr,[],4);
 concgsr = [max(concgsr(:,1:2),[],2) max(concgsr(:,3:4),[],2)];
-is_target = concgsr>tol;
+is_target = concgsr>options.tau;
 if all(~is_target)
   xlist = xvar;
   return
@@ -305,66 +306,3 @@ end
 
 return
 end
-
-% % 計算の準備
-% ncg = length(idn_cgsr);
-% [nlist,m] = size(xlist0);
-% xlist = zeros(1000,m);
-% icount = 0;
-% for ilist = 1:nlist
-%   % 断面性能の計算
-%   xvar = xlist0(ilist,:);
-%   secdim = secmgr.findNearestSection(xvar, options);
-%   xvar = secmgr.findNearestXvar(secdim, options);
-%   sprop = calc_secprop(secdim, stype);
-%   Zpym = sprop.Zpy(idm2s);
-%
-%   % 柱梁耐力比の算定
-%   concgsr = calc_cgstrength_ratio(Zpym, vix, viy, ...
-%     idn_cgsr, idm2n, idmc2m, mtype, Fm, cxl, ...
-%     cgsr.isxdir_member, cgsr.isydir_member);
-%   concgsr = reshape(concgsr,[],2);
-%   is_target = concgsr>tol;
-%   if all(~is_target)
-%
-%   end
-%
-%   % 制約違反からの復元操作
-%   idvBset = [];
-%   idvDset = [];
-%   for icg=1:ncg
-%     for idir=1:2
-%       if ~is_target(icg,idir)
-%         continue
-%       end
-%       % 対象変数の特定
-%       in = idn_cgsr(icg);
-%       idvofH = idvofH_cgsr{icg,idir};
-%       idvofB = idvofB_cgsr{icg,idir};
-%       idvofD = idvofD_cgsr{icg};
-%       [idvBset_, idvDset_] = meshgrid(idvofB,idvofD);
-%       idvBset = [idvBset; idvBset_'];
-%       idvDset = [idvDset; idvDset_'];
-%     end
-%   end
-%   idBDset = unique([idvBset idvDset],'rows','stable');
-%   % xvar0 = xvar;
-%   nBD = size(idBDset,1);
-%   for iBD = 1:nBD
-%     icount = icount+1;
-%     [~, ~, xvarnew] = secmgr.enumerateNeighborB(xvar, ...
-%       idBDset(iBD,1), options);
-%     if ~isempty(xvarnew)
-%       xvar = xvarnew;
-%     else
-%     end
-%     [~, xvarnew, ~] = secmgr.enumerateNeighborD(xvar, ...
-%       idBDset(iBD,2), options);
-%     if ~isempty(xvarnew)
-%       xvar = xvarnew;
-%     end
-%     xlist(icount,:) = xvar;
-%   end
-% end
-% xlist = xlist(1:icount,:);
-% xlist = unique_vertcat(xlist0, xlist);

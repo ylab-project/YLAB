@@ -228,8 +228,6 @@ classdef CommonOption
     tolBgap(1,1) double {mustBeNonnegative} = 10;
     tolDgap(1,1) double {mustBeNonnegative} = 10;
     tolMaxDgap(1,1) double {mustBeNonnegative} = 50;
-    tolRestoreCgr(1,1) double {mustBeNonnegative} = 0.0;
-    tolRestoreSr(1,1) double {mustBeNonnegative} = 0.0;
     tolActive(1,1) double = -0.05;
 
     % --- 最適化計算用パラメータ ---
