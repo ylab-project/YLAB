@@ -6,7 +6,7 @@ function [d, recovery] = eqsoln(s, f, loadcase_names, iter)
 %   失われた場合はMINRESで解く。復旧したケースだけを記録する。
 %
 %   入力引数:
-%     s - 上三角の帯行列 [ndf×nbw]
+%     s - 上三角の帯行列 [ndf×nbw]。第1列は対角項で、余白は0
 %     f - 荷重ケース別の外力 [ndf×nlc]
 %     loadcase_names - 荷重ケース名
 %     iter - 架構解析の反復回（一括解析は0）
@@ -15,13 +15,13 @@ function [d, recovery] = eqsoln(s, f, loadcase_names, iter)
 %     d - 変位と回転角 [ndf×nlc]
 %     recovery - 復旧した荷重ケース名、反復回、相対残差、切替理由
 
-% 帯行列の各列を上三角の対角線に合わせる。
-[ndf, nbw] = size(s);
+ndf = size(s, 1);
 recovery = struct('name', {}, 'iter', {}, 'relres', {}, 'reason', {});
-for i = 2:nbw
-  s(i:ndf,i) = s(1:ndf-i+1,i);
-end
-ss = spdiags(s, 0:nbw-1, ndf, ndf);
+
+% 帯行列の第k列には列番号と行番号の差がk-1の項が入る。
+% 非ゼロ項を元の自由度番号に対応させ、上三角だけを格納する。
+[row, col, val] = find(s);
+ss = sparse(row, row + col - 1, val, ndf, ndf);
 [R, flag, p] = chol(ss, 'vector');
 d = zeros(size(f));
 % 丸め誤差で分解が成功する場合に備え、消去後の対角項を

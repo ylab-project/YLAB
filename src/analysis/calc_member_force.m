@@ -1,22 +1,16 @@
-function [rs, Mc, rvec] = calc_member_force(ilcset, ...
-  dvec, rs, sks, M0, ar, A, Asy, Asz, Iy, Iz, JJ, Em, Gm, lm, ...
-  lrxm, lrym, lrnm, flag, cxl, cyl, member_property, node, ...
-  joint, br_stif, hstiff_type)
-%calc_member_force - 部材応力の計算
+function [rs, Mc] = calc_member_force(dvec, M0, ar, A, Asy, Asz, ...
+  Iy, Iz, JJ, Em, Gm, lm, lrxm, lrym, lrnm, flag, cxl, cyl, ...
+  member_property, node, joint, br_stif, hstiff_type)
+%calc_member_force - 全荷重ケースの部材応力を求める
 %
-%   [rs, Mc, rvec] = calc_member_force( ...
-%     ilcset, dvec, rs, sks, M0, ar, ...
-%     A, Asy, Asz, Iy, Iz, JJ, Em, Gm, lm, ...
-%     lrxm, lrym, lrnm, flag, cxl, cyl, member_property, ...
-%     node, joint, br_stif, hstiff_type) は、
-%   各部材の変位から部材端応力を計算する。
-%   通常部材は梁要素剛性行列、ブレースはトラス変換で処理する。
+%   [rs, Mc] = calc_member_force(dvec, M0, ar, A, Asy, Asz, Iy, Iz,
+%     JJ, Em, Gm, lm, lrxm, lrym, lrnm, flag, cxl, cyl, member_property,
+%     node, joint, br_stif, hstiff_type) は、変位の各列に対応する
+%   荷重ケースの部材端応力と部材中央の曲げモーメントを求める。
+%   ブレースは荷重ケースごとにトラス変換で軸力を求める。
 %
 %   入力引数:
-%     ilcset - 荷重ケース番号 [1×nlc]
 %     dvec   - 変位ベクトル [ndf×nlc]
-%     rs     - 応力配列 [nme×12×nlc]（空可、内部で初期化）
-%     sks    - 全体剛性行列格納配列 [ns6×帯幅]
 %     M0     - 固定端モーメント [nme×nlc]
 %     ar     - 固定端力 [nme×12×nlc]
 %     A      - 断面積 [nme×1]
@@ -41,8 +35,7 @@ function [rs, Mc, rvec] = calc_member_force(ilcset, ...
 %
 %   出力引数:
 %     rs   - 部材端応力 [nme×12×nlc]
-%     Mc   - 反曲点モーメント [nme×nlc]
-%     rvec - 復元力ベクトル [ns6×nlc]
+%     Mc   - 部材中央の曲げモーメント [nme×nlc]
 %
 %   備考:
 %     - 応力側は剛性側（stif_sys_matrix）と異なり微小化せず完全 0 を
@@ -59,8 +52,7 @@ mtype = member_property.type;
 
 % 共通定数
 nme = size(member_property,1);
-ns6 = size(sks,1);
-nlc = length(ilcset);
+nlc = size(dvec, 2);
 
 % ブレース除外対象の構築
 if ~isempty(br_stif)
@@ -74,17 +66,8 @@ end
 xr_ = [xr(idme2j1) xr(idme2j2)];
 yr_ = [yr(idme2j1) yr(idme2j2)];
 czl = cross(cxl, cyl, 2);
-rvec = zeros(ns6, nlc);
+rs = zeros(nme, 12, nlc);
 Mc = zeros(nme, nlc);
-if isempty(rs)
-  rs = zeros(nme, 12, nlc);
-end
-
-% 剛床・剛域の前処理
-ke_cache = cell(nme, 1);
-tg_cache = cell(nme, 1);
-t_cache = cell(nme, 1);
-ndi_cache = cell(nme, 1);
 
 % Iz/Asy/J 係数の事前展開（応力側は微小化せず完全 0 を許容）
 % 梁水平面内変形の考慮: ZERO は Iz 寄与 0、ACTUAL は原断面のまま、
@@ -128,34 +111,16 @@ for im = targetset(:)'
     ke = tr' * ke * tr;
   end
 
-  ke_cache{im} = ke;
-  tg_cache{im} = calc_diaphragm_matrix(xr_(im,:), yr_(im,:));
-  t_cache{im} = t_local;
-  ndi_cache{im} = [idnode2jf(idme2j1(im), :), idnode2jf(idme2j2(im), :)];
-end
-
-% 通常部材の応力計算
-for ilc = ilcset(:)'
-  for im = targetset(:)'
-    ke = ke_cache{im};
-    tg = tg_cache{im};
-    t = t_cache{im};
-    ndi = ndi_cache{im};
-
-    dg = tg * dvec(ndi, ilc);
-    dt = zeros(12, 1);
-    for mk = 1:4
-      rng = (3*(mk-1)+1):(3*mk);
-      dt(rng) = t * dg(rng);
-    end
-
-    arm = ke * dt;
-    ar_loc = ar(im, :, ilc)';
-    arm = arm + ar_loc;
-
-    rs(im, :, ilc) = arm;
-    Mc(im, ilc) = M0(im, ilc) + (arm(5) - arm(11)) / 2;
-  end
+  % 部材ごとに全荷重ケースの変位を列に並べて変換する。
+  tg = calc_diaphragm_matrix(xr_(im,:), yr_(im,:));
+  ndi = [idnode2jf(idme2j1(im), :), idnode2jf(idme2j2(im), :)];
+  dg = tg * dvec(ndi, :);
+  % 両端の並進と回転を3成分ずつ部材座標系に移す。
+  dt = reshape(t_local * reshape(dg, 3, []), 12, nlc);
+  ar_loc = reshape(ar(im, :, :), 12, nlc);
+  arm = ke * dt + ar_loc;
+  rs(im, :, :) = reshape(arm, 1, 12, nlc);
+  Mc(im, :) = M0(im, :) + (arm(5, :) - arm(11, :)) / 2;
 end
 
 % 全ブレース: トラス変換行列で軸力を計算
@@ -165,7 +130,7 @@ for idx = 1:nbr
   tt_ = br_stif(idx).tt;
   kn_ = br_stif(idx).kn;
   ndi_ = br_stif(idx).ndi;
-  for ilc = ilcset(:)'
+  for ilc = 1:nlc
     d_ = tt_ * dvec(ndi_, ilc);
     N = kn_ * (d_(2) - d_(1));
     rs(im, 1, ilc) = -N;
