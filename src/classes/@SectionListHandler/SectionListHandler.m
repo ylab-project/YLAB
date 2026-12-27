@@ -82,6 +82,8 @@ classdef SectionListHandler < handle
         cost_constant, design_stress_factor, isSN, idphase, type_name, ...
         material_names)
       %registerList 断面リストブロックの各行からリストファイルを読み込む
+      %   座屈拘束ブレースは公称断面積表にある耐震製品だけを登録し、
+      %   製品記号の末尾の番号が未対応の製品は警告して候補から除く。
       %   入力引数:
       %     section_list_name - 断面リスト名 {nlist×1}（一意）
       %     section_type      - 断面種別 [nlist×1]
@@ -146,13 +148,22 @@ classdef SectionListHandler < handle
             list_sub.label = cellstr(num2str(label_));
           end
           if obj.section_type(i) == PRM.BRB
-            % 公称断面積表にある耐震製品だけを断面リストに登録する。
-            list_sub.Anominal = get_ubb_nominal_area(list_sub.symbol);
-            isok = isok & ~isnan(list_sub.Anominal);
+            [list_sub.Anominal, numbers] = ...
+              get_ubb_nominal_area(list_sub.symbol);
             if nargin >= 14
               % 解析材料が定義された芯材を探索対象にする。
               isok = isok & ismember(list_sub.material, material_names);
             end
+            % タイプと材料の条件に合う製品だけを警告の対象にする。
+            numbers = numbers(isok & ~cellfun(@isempty, numbers));
+            if ~isempty(numbers)
+              throw_warn('List', 'BrbProductIgnored', ...
+                section_list_name{i}, numel(numbers), ...
+                strjoin(unique(numbers), '、'), type_name_, ...
+                file_name{idsub});
+            end
+            % 公称断面積表にある耐震製品だけを断面リストに登録する。
+            isok = isok & ~isnan(list_sub.Anominal);
           end
           list_sub = list_sub(isok,:);
           if isempty(list_sub)
@@ -287,17 +298,19 @@ classdef SectionListHandler < handle
   end
 end
 
-function area = get_ubb_nominal_area(symbol)
+function [area, numbers] = get_ubb_nominal_area(symbol)
 %get_ubb_nominal_area - 耐震製品の記号から公称断面積を求める
 %
-%   area = get_ubb_nominal_area(symbol) は、製品記号の末尾と
-%   サブ番号を照合し、該当する系列の公称断面積を返す。
+%   [area, numbers] = get_ubb_nominal_area(symbol) は、製品記号の末尾と
+%   サブ番号を照合し、該当する系列の公称断面積と、未対応の末尾の番号を
+%   返す。
 %
 %   入力引数:
 %     symbol - SS7製品記号のセル配列 [n×1]
 %
 %   出力引数:
-%     area - 公称断面積 [n×1] (cm²)。対象外の製品記号はNaN。
+%     area    - 公称断面積 [n×1] (cm²)。対象外の製品記号はNaN。
+%     numbers - 未対応の末尾の番号 {n×1}。対応済みか対象外の製品記号は空。
 
 % 列は製品種別、系列番号、公称断面積(cm²)、(012508)と(012509)の
 % サブ番号の上限。上限0はその版に製品がないことを示す。
@@ -326,16 +339,20 @@ list = [400 54 23 3 3; 400 72 31 3 3; 400 90 38 3 3; 400 108 46 3 3; ...
 series = compose('UB%d-%03d', list(:, 1), list(:, 2));
 area = nan(size(symbol));
 % 製品記号の末尾の番号ごとに、製品があるサブ番号だけを照合する。
-ids = [12508 12509];
+ids = {'012508', '012509'};
 for i = 1:numel(ids)
   for subtype = 1:max(list(:, 3 + i))
     rows = list(:, 3 + i) >= subtype;
-    names = strcat(series(rows), sprintf('-%d(%06d)', subtype, ids(i)));
+    names = strcat(series(rows), sprintf('-%d(%s)', subtype, ids{i}));
     [found, id] = ismember(symbol, names);
     values = list(rows, 3);
     area(found) = values(id(found));
   end
 end
+% 表にある製品種別のうち、ids にない末尾の番号だけを残す。
+numbers = regexp(symbol, '(?<=\()\d+(?=\)$)', 'match', 'once');
+types = compose('UB%d-', unique(list(:, 1)));
+numbers(~startsWith(symbol, types) | ismember(numbers, ids)) = {''};
 
 return
 end
