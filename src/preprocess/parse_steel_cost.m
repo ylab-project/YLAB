@@ -25,7 +25,6 @@ mh = com.member.horizontal_brace;
 stype = com.secmgr.idsec2stype;
 idc = com.section.column.idsec(mc.idsecc);
 idg = com.section.girder.idsec(mg.idsecg);
-level = mg.level;
 
 % 柱: 元の柱脚・柱頭間の標準階高と水平距離。
 c = struct;
@@ -43,7 +42,7 @@ c.horizontal = hypot(node.x(mc.idnode2) - node.x(mc.idnode1), ...
   node.y(mc.idnode2) - node.y(mc.idnode1));
 idg1 = [mc.idmeg_face1x mc.idmeg_face1y];
 idg2 = [mc.idmeg_face2x mc.idmeg_face2y];
-glv = [-inf; level];
+glv = [-inf; mg.level];
 glv1 = max(reshape(glv(idg1 + 1), size(idg1)), [], 2);
 glv2 = max(reshape(glv(idg2 + 1), size(idg2)), [], 2);
 glv1(~any(idg1, 2)) = 0;
@@ -55,7 +54,7 @@ ids = is_column_base_girder(mc.idnode1, mc.idnode2, is_steel_c, idg1, ...
   is_steel_g, mg);
 % 柱脚の延長と仕口部は同じ梁から求める。
 idg1(~ids) = 0;
-c.joint_bottom = prepare_joint(idg1, idg, level, glv1, mc, com);
+c.joint_bottom = prepare_joint(idg1, idg, mg.level, glv1, mc, com);
 
 % 柱頭が一本部材の中間にある場合、直交方向を含めてS梁を優先する。
 % 上階がRC柱だけのS柱では、RC梁だけが取り付くときも下面まで。
@@ -65,7 +64,7 @@ is_target = is_steel_c & ~any(steel, 2) & ismember(mc.idnode2, ...
   mc.idnode1(~is_steel_c)) & ~ismember(mc.idnode2, mc.idnode1(is_steel_c));
 is_target = is_target | any(is_intermediate, 2);
 ids = idg2 > 0 & (steel | ~any(steel, 2));
-c.joint_top = prepare_joint(idg2, idg, level, glv2, mc, com);
+c.joint_top = prepare_joint(idg2, idg, mg.level, glv2, mc, com);
 % 梁レベルは共用し、控除する梁と仕口長を求める梁を分ける。
 c.idsec_upper = c.joint_top.idsec .* (is_target & ids);
 c.joint_top.idsec(is_target | ~steel) = 0;
@@ -86,7 +85,7 @@ b = struct;
 b.idsec = com.section.brace.idsec(mb.idsecb);
 b.Lx = calc_brace_Lx(mb, node);
 b.idir = mb.idir;
-glv = [0; level];
+glv = [0; mg.level];
 z1 = node.z_standard(mb.idnode1) + glv(mb.idmeg_selected1 + 1);
 z2 = node.z_standard(mb.idnode2) + glv(mb.idmeg_selected2 + 1);
 b.Lz = abs(z2 - z1);

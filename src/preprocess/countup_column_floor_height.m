@@ -41,23 +41,23 @@ return
 end
 
 
-function mean_level = calc_girder_level_mean(idmeg, glv)
+function mean_level = calc_girder_level_mean(idmeg, level)
 %calc_girder_level_mean - 柱端に取り付く梁のレベルの平均を求める
 %
-%   mean_level = calc_girder_level_mean(idmeg, glv) は、柱端ごとに
+%   mean_level = calc_girder_level_mean(idmeg, level) は、柱端ごとに
 %   取り付く梁のレベルを平均する。梁がない柱端は0とする。
 %
 %   入力引数:
 %     idmeg - 柱端に取り付く梁の部材番号 [nmc×接続数]。0は梁なし
-%     glv   - 梁のレベル [nmeg×1] (mm)
+%     level - 梁のレベル [nmeg×1] (mm)
 %
 %   出力引数:
 %     mean_level - 梁のレベルの平均 [nmc×1] (mm)
 
 % 梁なしの欄を0として合計し、取り付く梁の本数で割る。
-glv0 = [0; glv];
-level = reshape(glv0(idmeg + 1), size(idmeg));
-mean_level = sum(level, 2) ./ max(sum(idmeg > 0, 2), 1);
+glv = [0; level];
+mean_level = sum(reshape(glv(idmeg + 1), size(idmeg)), 2) ./ ...
+  max(sum(idmeg > 0, 2), 1);
 
 return
 end
