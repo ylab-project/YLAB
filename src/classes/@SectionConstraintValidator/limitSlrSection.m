@@ -37,10 +37,6 @@ idmwfs2m = member.girder.idme(member.girder.section_type == PRM.WFS);
 idm2mwfs = zeros(1, nme);
 idm2mwfs(member.property.section_type == PRM.WFS) = 1:nmwfs;
 slr = genslr(member.girder);
-idg2ng = member.girder.idnominal(:,1);
-lbn = nominal.girder.stiffening_lb;
-iwfs = member.girder.section_type == PRM.WFS;
-lbwfs = lbn(idg2ng(iwfs), :);
 idmeg = nominal.girder.idmeg;
 lgmn = calc_nominal_girder_length(idmeg, lm(member.girder.idme));
 lm_nominal(idmg2m) = lgmn;
@@ -84,15 +80,14 @@ for idsList = 1:nlist_
     for i = 1:nmtargets
       im = imtargets(i);
       imwfs = idm2mwfs(im);
-      lbi = repmat(lbwfs(imwfs, :), n, 1);
       lmi = lmwfs(imwfs) * ones(n, 1);
       slri.istarget = repmat(slr.istarget(imwfs, :), n, 1);
       slri.lb = repmat(slr.lb(imwfs, :), n, 1);
       slri.lbmax = repmat(slr.lbmax(imwfs), n, 1);
 
-      conjbs_ = calc_girder_stiffening(sdimlist, Alist, ...
-        Izlist, Zylist, Zpylist, lbi, lmi, Flist, slri);
-      isvalid_ = isvalid_ & (conjbs_ <= 0)';
+      conslr_ = calc_girder_stiffening(sdimlist, Alist, ...
+        Izlist, Zylist, Zpylist, lmi, Flist, slri, options);
+      isvalid_ = isvalid_ & (conslr_ <= 0)';
     end
     
     isvalid(isec, :) = isvalid(isec, :) & isvalid_;

@@ -28,10 +28,7 @@ idsrep2s = com.section.representative.idsec(idsrep);
 stype = com.section.representative.section_type(idsrep);
 [conwt, drank] = calc_wtratio(secdim, Fs, idsrep2s, ...
   stype, grank, crank, isSNsec, options);
-is_target = is_wtcon(idsrep2s) & drank > PRM.RANK_NONE;
-conwt(is_target) = conwt(is_target) + ...
-  options.coptions.alfa_section_wt_ratio;
-conwt(~is_target) = 0;
+conwt(~is_wtcon(idsrep2s)) = 0;
 
 return
 end

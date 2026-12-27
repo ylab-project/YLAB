@@ -79,14 +79,12 @@ for is = 1:nsrep
   % 既存の幅厚比関数を一括で呼び、種別と制約値の式を共用する。
   F = repmat(Fs(ids), nrow, 1);
   sn = repmat(isSNsec(ids), nrow, 1);
-  [wt, rank] = calc_wtratio(sd, F, (1:nrow)', repmat( ...
+  [wrows{is}, rrows{is}] = calc_wtratio(sd, F, (1:nrow)', repmat( ...
     stype(is), nrow, 1), repmat(grank(ids), nrow, 1), ...
     repmat(crank(ids), nrow, 1), sn, options);
-  wrows{is} = wt + options.coptions.alfa_section_wt_ratio;
   if ~is_wtcon(ids)
     wrows{is}(:) = 0;
   end
-  rrows{is} = rank;
 end
 
 return

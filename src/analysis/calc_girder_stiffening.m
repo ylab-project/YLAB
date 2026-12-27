@@ -1,25 +1,25 @@
 function [conslr, slratio] = calc_girder_stiffening(...
-  sdimg, Ag, Izg, Zyg, Zpyg, ~, lmg, Fg, slr)
+  sdimg, Ag, Izg, Zyg, Zpyg, lmg, Fg, slr, options)
 %calc_girder_stiffening - H形鋼梁の保有耐力横補剛を検定する
 %
 %   [conslr, slratio] = calc_girder_stiffening(sdimg, Ag, Izg, Zyg,
-%     Zpyg, ~, lmg, Fg, slr) は、均等間隔と端部の検定のうち
+%     Zpyg, lmg, Fg, slr, options) は、均等間隔と端部の検定のうち
 %   適用できる配置から制約値を求める（SS7計算編6.4.7）。
 %
 %   入力引数:
-%     sdimg - 梁断面寸法 [ng×5] (mm)
-%     Ag    - 断面積 [ng×1] (mm2)
-%     Izg   - 弱軸の断面二次モーメント [ng×1] (mm4)
-%     Zyg   - 強軸の断面係数 [ng×1] (mm3)
-%     Zpyg  - 強軸の塑性断面係数 [ng×1] (mm3)
-%     ~     - 未使用
-%     lmg   - 名目梁の長さ [ng×1] (mm)
-%     Fg    - 鋼材の基準強度 [ng×1] (N/mm2)
-%     slr   - 左右端の検定対象と補剛間隔
+%     sdimg   - 梁断面寸法 [ng×5] (mm)
+%     Ag      - 断面積 [ng×1] (mm2)
+%     Izg     - 弱軸の断面二次モーメント [ng×1] (mm4)
+%     Zyg     - 強軸の断面係数 [ng×1] (mm3)
+%     Zpyg    - 強軸の塑性断面係数 [ng×1] (mm3)
+%     lmg     - 名目梁の長さ [ng×1] (mm)
+%     Fg      - 鋼材の基準強度 [ng×1] (N/mm2)
+%     slr     - 左右端の検定対象と補剛間隔
+%     options - 横補剛の余裕率を含む共通オプション
 %
 %   出力引数:
-%     conslr  - 制約値 [ng×1]（0以下で満足）
-%     slratio - 検定結果とMyを超える範囲
+%     conslr  - 余裕率を含む制約値 [ng×1]（0以下で満足）
+%     slratio - 余裕率を含まない検定比・検定結果とMyを超える範囲
 
 % 計算の準備
 ng = length(Ag);
@@ -47,7 +47,11 @@ lblr = max(slr.lb.*slr.istarget,[],2);
 istarget_end = any(slr.istarget,2);
 rrr2 = zeros(ng,1);
 rrr2(istarget_end) = lbreq2(istarget_end)./lblr(istarget_end);
-conslr = 1-max(rrr1,rrr2);
+% 許容間隔/実間隔が大きい方の方法で検定する。実間隔/許容間隔が
+% 1-余裕率以下なら、制約値は0以下になる。
+rrr = max(rrr1,rrr2);
+aslr = options.coptions.alfa_slenderness_ratio;
+conslr = 1-(1-aslr)*rrr;
 conslr(~istarget_end) = -1;
 
 % 出力用
@@ -66,7 +70,10 @@ if nargout==2
   slratio.lbmy = lbmy.*slr.istarget;
   slratio.isOkEqual = rrr1 >= 1;
   slratio.isOkEnd = rrr2 >= 1;
-  slratio.isOk = conslr <= 0;
+  slratio.isOk = rrr >= 1 | ~istarget_end;
+  % 検定比は実間隔/許容間隔。検定対象外の梁は0とする。
+  slratio.ratio = zeros(ng,1);
+  slratio.ratio(istarget_end) = 1./rrr(istarget_end);
 end
 
 return

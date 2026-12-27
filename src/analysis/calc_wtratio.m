@@ -16,10 +16,10 @@ function [conwt, drank] = calc_wtratio(secdim, Fs, idsrep2s, ...
 %     idsrep2stype - 代表断面の形状種別 [nsrep×1]
 %     grank, crank - 梁・柱の要求部材種別 [nsec×1]
 %     isSNsec      - SN材の断面かどうか [nsec×1]
-%     options      - 計算条件
+%     options      - SN材の扱いと幅厚比の余裕率を含む共通オプション
 %
 %   出力引数:
-%     conwt - 全代表断面の幅厚比制約値 [nsrep×1]（未対応は0）
+%     conwt - 余裕率を含む幅厚比制約値 [nsrep×1]（未対応は0）
 %     drank - 全代表断面の判定種別 [nsrep×1]（未対応は0）
 
 isSNH = isSNsec & options.consider_SNH_WTRATIO;
@@ -56,6 +56,11 @@ if ~isempty(idcwfsrep)
     secdim(idcwfsrep,4), Fs(idcwfsrep), crank(idcwfsrep), ...
     isSNH(idcwfsrep), PRM.COLUMN);
 end
+
+% 種別を判定した断面だけに余裕率を加え、未対応の断面は0のままにする。
+is_target = drank > PRM.RANK_NONE;
+conwt(is_target) = conwt(is_target) + ...
+  options.coptions.alfa_section_wt_ratio;
 
 return
 end

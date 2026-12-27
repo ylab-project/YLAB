@@ -5,7 +5,8 @@ function limitWtRatioSection(obj, section, options, secmgr)
 %   梁断面、角形鋼管の柱断面およびH形鋼の柱断面について幅厚比の判定
 %   を行い、条件を満たさない断面を無効化する（SectionStandardAccessor
 %   の有効断面フラグを更新）。H形鋼の柱は梁と同じ断面リストの候補を
-%   柱の部材種別と柱用の制限値で判定する。
+%   柱の部材種別と柱用の制限値で判定する。判定には制約の評価と同じ
+%   calc_wtratio を使い、余裕率を含む制約値が0以下の候補を残す。
 %
 %   入力引数:
 %     obj     - SectionConstraintValidator インスタンス
@@ -15,81 +16,46 @@ function limitWtRatioSection(obj, section, options, secmgr)
 %
 %   備考:
 %     関連: SectionConstraintValidator, limitJbsSection,
-%           limitSlrSection
+%           limitSlrSection, calc_wtratio
 
 % 定数
 idphase = 999;
 
-% 計算の準備。H形鋼リストの利用断面は梁と柱をまとめ、部材の区分で
-% 制限値の表を選ぶ。角形鋼管リストの利用断面は柱だけ
-is_h_girder = section.girder.type == PRM.WFS;
-is_h_column = PRM.list_type_of_section_type(section.column.type) ...
-  == PRM.WFS;
-h_isec = [section.girder.idsec(is_h_girder); ...
-  section.column.idsec(is_h_column)];
-h_rank = [section.girder.rank(is_h_girder); ...
-  section.column.rank(is_h_column)];
-h_idslist = [section.girder.id_section_list(is_h_girder); ...
-  section.column.id_section_list(is_h_column)];
-h_mtype = [PRM.GIRDER*ones(nnz(is_h_girder), 1); ...
-  PRM.COLUMN*ones(nnz(is_h_column), 1)];
-is_hss = section.column.type == PRM.HSS;
-hss_isec = section.column.idsec(is_hss);
-hss_rank = section.column.rank(is_hss);
-hss_idslist = section.column.id_section_list(is_hss);
+% 計算の準備。梁と柱の利用断面をまとめ、幅厚比を判定できる形状で
+% 部材種別がFA～FCの断面だけを対象とする。FDは制約がないため除く
+isec = [section.girder.idsec; section.column.idsec];
+stype = [section.girder.type; section.column.type];
+rank = [section.girder.rank; section.column.rank];
+idslist = [section.girder.id_section_list; section.column.id_section_list];
+is_target = ismember(stype, [PRM.WFS PRM.HSS PRM.CWFS PRM.CWFSI]) ...
+  & ismember(rank, PRM.MEMBER_RANK_FA:PRM.MEMBER_RANK_FC);
 
 % 断面リストごとに幅厚比を満たす断面だけに限定
 flags = obj.standardAccessor_.validSectionFlagCell;
 for idsList = 1:obj.nlist
+  ids = find(is_target & idslist == idsList);
+  if isempty(ids)
+    continue
+  end
+
   % リストの抽出
   sdimlist = secmgr.getDimension(idsList, idphase);
+  F = secmgr.getIdSecList2F(idsList);
+  isSN = secmgr.getIdSecList2isSN(idsList);
+  n = size(sdimlist, 1);
 
   % 制限適用中は全フェーズの有効性フラグを参照
   isvalid = flags{idsList};
 
-  % 断面種別ごと
-  switch obj.secList_.section_type(idsList)
-    case PRM.WFS
-      % --- H形鋼リスト ---
-      isSNH = secmgr.getIdSecList2isSN(idsList) ...
-        & options.consider_SNH_WTRATIO;
-      F = secmgr.getIdSecList2F(idsList);
-      H = sdimlist(:, 1);
-      B = sdimlist(:, 2);
-      tw = sdimlist(:, 3);
-      tf = sdimlist(:, 4);
-
-      % 部材の区分と部材種別ごとに、その利用断面の行だけを更新する。
-      % FDは制約がないため対象外
-      for mtype = [PRM.GIRDER PRM.COLUMN]
-        for irank = 1:3
-          match = h_mtype == mtype & h_rank == irank ...
-            & h_idslist == idsList;
-          if ~any(match)
-            continue
-          end
-          [~, ~, conwt_] = wtratioH(H, B, tw, tf, F, irank, isSNH, mtype);
-          isec_ = h_isec(match);
-          isvalid(isec_, :) = isvalid(isec_, :) & (conwt_(:)' <= 0);
-        end
-      end
-
-    case PRM.HSS
-      % --- 角形鋼管リスト ---
-      F = secmgr.getIdSecList2F(idsList);
-      D = sdimlist(:, 1);
-      t = sdimlist(:, 2);
-
-      % 部材種別ごとに、その柱断面の行だけを更新する
-      for irank = 1:3
-        match = hss_rank == irank & hss_idslist == idsList;
-        if ~any(match)
-          continue
-        end
-        [~, conwt_] = wtratioBox(D, t, F, irank);
-        isec_ = hss_isec(match);
-        isvalid(isec_, :) = isvalid(isec_, :) & (conwt_(:)' <= 0);
-      end
+  % 断面種別と部材種別の組ごとに、その利用断面の行だけを更新する
+  [conds, ~, ids2cond] = unique([stype(ids) rank(ids)], 'rows');
+  for i = 1:size(conds, 1)
+    stype_ = repmat(conds(i, 1), n, 1);
+    rank_ = repmat(conds(i, 2), n, 1);
+    conwt_ = calc_wtratio(sdimlist, F, (1:n)', stype_, rank_, rank_, ...
+      isSN, options);
+    isec_ = isec(ids(ids2cond == i));
+    isvalid(isec_, :) = isvalid(isec_, :) & (conwt_ <= 0)';
   end
   flags{idsList} = isvalid;
 end

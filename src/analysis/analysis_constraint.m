@@ -254,13 +254,10 @@ end
 
 %% 細長比（保有耐力横補剛）制約
 if coptions.consider_slenderness_ratio
-  lbwfs = lb(idmwfs2m,:);
   lmwfs = lnm(idmwfs2m);
   [conslr, slratio] = calc_girder_stiffening(msdimwfs, ...
-    Ag, Izg, Zyg, Zpyg, lbwfs, lmwfs, Fg, slr);
-  conslr = conslr+coptions.alfa_slenderness_ratio;
+    Ag, Izg, Zyg, Zpyg, lmwfs, Fg, slr, options);
 else
-  lbwfs = [];
   lmwfs = [];
   conslr = [];
   slratio = [];
@@ -387,7 +384,6 @@ if nargout >= 3
   restoration.C = C;
   restoration.vix = vix;
   restoration.viy = viy;
-  restoration.lbwfs = lbwfs;
   restoration.lmwfs = lmwfs;
   restoration.lmbrb = lmem.buckling(is_brb);
   restoration.slr = slr;

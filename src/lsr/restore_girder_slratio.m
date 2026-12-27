@@ -113,13 +113,11 @@ Zpyg = sprop.Zpy;
 Fg = F(idmwfs2m);
 
 % 細長比制約の計算
-lbg = restoration.lbwfs;
 lmg = restoration.lmwfs;
 slr = restoration.slr;
 msdimg = msdim(mstype==PRM.WFS,:);
 conslr = calc_girder_stiffening(msdimg, Ag, Izg, Zyg, Zpyg, ...
-  lbg, lmg, Fg, slr);
-conslr = conslr+options.coptions.alfa_slenderness_ratio;
+  lmg, Fg, slr, options);
 if all(conslr <= 0)
   return
 end
@@ -159,15 +157,14 @@ for i=1:nstarget
   for j=1:length(ims)
     im = ims(j);
     iwfs = idm2mwfs(im);
-    lbi = repmat(lbg(iwfs,:),n,1);
     lmi = lmg(iwfs)*ones(n,1);
     Fi = Fg(iwfs)*ones(n,1);
     slri.istarget = repmat(slr_target(iwfs,:),n,1);
     slri.lb = repmat(slr_lb(iwfs,:),n,1);
     slri.lbmax = repmat(slr_lbmax(iwfs,:),n,1);
-    consr_ = calc_girder_stiffening(sdimlist, Alist, Izlist, ...
-      Zylist, Zpylist, lbi, lmi, Fi, slri);
-    isok(:,j) = consr_<0;
+    conslr_ = calc_girder_stiffening(sdimlist, Alist, Izlist, ...
+      Zylist, Zpylist, lmi, Fi, slri, options);
+    isok(:,j) = conslr_ <= 0;
   end
   isok = all(isok,2);
   sdimlist_ = sdimlist(isok,:);

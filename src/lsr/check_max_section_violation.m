@@ -31,8 +31,8 @@ for k = find(~ismember(label, excluded_label))
       com, result, options, idg, idc);
     ratio = 1 + vio(index) - alfa;
     if strcmp(label{k}, '保有耐力横補剛')
-      % 横補剛の制約は1-許容間隔/実間隔。表示は実間隔/許容間隔。
-      ratio = 1 / (1 - vio(index) + alfa);
+      % 横補剛の制約値は「検定比-1+余裕率」ではない。計算済みの値を使う。
+      ratio = result.slratio.ratio(index);
     end
     for im = reshape(idme, 1, [])
       detail = format_member_detail(im, com, result);
