@@ -7,14 +7,15 @@ function scgbody = write_cell_section_calculation_girder( ...
 %   断面算定表のボディ行を出力用セル配列として返す。
 %   options.section_calc_all_members=false のときは符号ごとに
 %   最大検定比を持つ代表部材のみを出力する。
+%   梁全体の最大検定比が長期・配置方向加力時より直交加力時に
+%   大きい場合は、直交加力時の応力と検定比を併記する。
 %
 %   入力引数:
 %     com     - 共通オブジェクト
 %     result  - 解析結果構造体 (secdim, ration, fbny, fcn, nomgc 等)
 %     options - 出力オプション構造体
 %               section_calc_all_members, consider_web_at_girder_center,
-%               consider_web_at_girder_end, output_girder_list_label,
-%               section_calc_all_members 等の出力制御
+%               consider_web_at_girder_end, output_girder_list_label
 %
 %   出力引数:
 %     scgbody - 断面算定表のボディ行セル配列 [nrow×16]
@@ -28,7 +29,7 @@ function scgbody = write_cell_section_calculation_girder( ...
 nng = com.num.nominal_girder;
 nlc = com.nlc;
 nstory = com.nstory;
-mb = 23;
+mb = 28;  % 直交加力時の8行と警告・注意4行を含む最大行数
 ncol = 16;
 gdmax = 300;
 
@@ -50,7 +51,7 @@ fcn = result.fcn;
 stn = result.stn;
 
 C = result.C;
-girder_section_case = result.girderSectionCase;
+girder_axial_mask = result.girderSectionAxialMask;
 if options.consider_web_at_girder_center
   Zc = result.msprop.Zy;
 else
@@ -93,8 +94,15 @@ grc = reshape(grc_all, [], nlc) + 1;
 gsi = reshape(gsi_all, [], nlc) + 1;
 gsj = reshape(gsj_all, [], nlc) + 1;
 
-% 各名目梁の最大検定比（代表部材選定用）
-max_ratio_all = max(max(gri,[],2), max(max(grj,[],2), max(grc,[],2)));
+% 代表部材の選定と直交加力時の出力には丸め前の検定比を使う。
+ratio_ = max(max(gri, grc), grj);
+max_ratio_all = max(ratio_, [], 2);
+lcdir = com.loadcase.dir(:)';
+ilc_x = lcdir == PRM.EXP | lcdir == PRM.EXN;
+ilc_y = lcdir == PRM.EYP | lcdir == PRM.EYN;
+% 同値の場合は長期と正加力を優先する。方向間の比較には使わない。
+tiebreak = zeros(1, nlc);
+tiebreak(ismember(lcdir, [PRM.LT PRM.EXP PRM.EYP])) = eps;
 
 % ID変換
 idmeg1_ = nominal_girder.idmeg(:,1);
@@ -157,9 +165,6 @@ for i = 1:nstory
       inm = idnmg2nm(ing);
 
       isg = idnm2sg(ing);
-      ilc = girder_section_case.ilc(ing);
-      clc = girder_section_case.clc(ing);
-      jlc = girder_section_case.jlc(ing);
 
       % 箇所ごとの部材番号
       idsub = nominal_girder.idsub(ing, :);
@@ -168,11 +173,7 @@ for i = 1:nstory
       im1 = idmg2m(ig1);
       ig2 = idnm2mg(ing, idsub(2));
       im2 = idmg2m(ig2);
-      sel_center = id_center_sel(ing, clc);
-      igc = idnm2mg(ing, idsub_nomgc(sel_center));
-      imc = idmg2m(igc);
 
-      has_axial = result.girderSectionHasAxial(ing);
       iwfs1 = [];
       if has_slr
         iwfs1 = get_stiffening_iwfs(girder, nonzeros(idnm2mg(ing,:)));
@@ -325,13 +326,82 @@ for i = 1:nstory
         end
       end
 
-      % --- ヘッダ行 ---
-      irow = irow + 1;
-      scgbody(irow, :) = {'', '左端', 'JOINT', '中央', ...
-        'JOINT', '右端', '左/-仕口-/右', '', '', '左端', ...
-        'JOINT', '中央', 'JOINT', '右端', '左/-仕口-/右', ''};
+      % 長期を含む配置方向の欄を先に出力する。
+      if is_y_girder(ing)
+        lc1 = find(lcdir == PRM.LT | ilc_y);
+        lc2 = find(ilc_x);
+      else
+        lc1 = find(lcdir == PRM.LT | ilc_x);
+        lc2 = find(ilc_y);
+      end
+      warn_shear = false;
+      add_rows(lc1, '');
+      if max(ratio_(ing, lc2)) > max(ratio_(ing, lc1))
+        add_rows(lc2, '<直交加力時>');
+      end
 
-      % ========== データ行 ==========
+      % --- 警告・注意行（SS7互換） ---
+      if max_ratio_all(ing) > 1.0
+        irow = irow + 1;
+        scgbody{irow, 1} = ['警告  672： S梁で曲げ応力度が' ...
+          '許容曲げ応力度を超えています。'];
+      end
+      if warn_shear
+        irow = irow + 1;
+        scgbody{irow, 1} = ['警告  673： S梁でせん断応力度が' ...
+          '許容せん断応力度を超えています。'];
+      end
+      if is_deflection_ng_
+        irow = irow + 1;
+        scgbody{irow, 1} = ['注意  675： S梁でたわみが鋼構造設計規準の' ...
+          '制限値(1/300)を超えています。'];
+      end
+      if ~is_ok_slr_
+        irow = irow + 1;
+        scgbody{irow, 1} = ['注意  676： S梁で横補剛が基準解説書の' ...
+          '制限値を満たしていません。'];
+      end
+
+      % この梁エントリの最終行以外を CONT_MARKER 連結
+      for r_ = irow_block_start:irow-1
+        scgbody{r_, ncol} = PRM.CONT_MARKER;
+      end
+  end
+end
+scgbody = scgbody(1:irow, :);
+
+return
+
+  function add_rows(idlc, label)
+  %add_rows - S梁断面算定表に指定方向の応力と検定比を追加する
+  %
+  %   add_rows(idlc, label) は、左端・中央・右端でそれぞれ
+  %   検定比が最大となるケースを選び、同じケースの値を出力する。
+  %
+  %   入力引数:
+  %     idlc  - 比較する荷重ケース番号
+  %     label - 配置方向は空文字、直交方向は「<直交加力時>」
+  %
+  %   出力引数:
+  %     なし（scgbody と irow を更新する）
+    ilc = pick_max_case(gri_all, idlc);
+    clc = pick_max_case(grc_all, idlc);
+    jlc = pick_max_case(grj_all, idlc);
+    sel_center = id_center_sel(ing, clc);
+    igc = idnm2mg(ing, idsub_nomgc(sel_center));
+    has_axial = girder_axial_mask.i(inm, ilc) || ...
+      girder_axial_mask.c(inm, clc) || girder_axial_mask.j(inm, jlc);
+    warn_shear = warn_shear || gsi(ing, ilc) > 1 || gsj(ing, jlc) > 1;
+
+    % --- ヘッダ行 ---
+    irow = irow + 1;
+    scgbody(irow, :) = {label, '左端', 'JOINT', '中央', ...
+      'JOINT', '右端', '左/-仕口-/右', '', '', '左端', ...
+      'JOINT', '中央', 'JOINT', '右端', '左/-仕口-/右', ''};
+
+    % 断面諸量は最初の欄だけに出力する。
+    if isempty(label)
+      imc = idmg2m(igc);
       if has_axial
         % --- A ---
         irow = irow + 1;
@@ -374,132 +444,117 @@ for i = 1:nstory
       scgbody{irow, 6} = sprintf('%.1f', Aw(im2)*1e-2);
       scgbody{irow, 9} = 'Lb';
       scgbody{irow,10} = lb(ing, 1);
-      sel_ = id_center_sel(ing, clc);
-      scgbody{irow,12} = lbn_nom(ing, sel_);
+      scgbody{irow,12} = lbn_nom(ing, sel_center);
       scgbody{irow,14} = lb(ing, 2);
+    end
 
-      % --- ケース ---
+    % --- ケース ---
+    irow = irow + 1;
+    scgbody{irow, 1} = 'ｹｰｽ';
+    scgbody{irow, 2} = PRM.load_case_combo_name(lcdir(ilc));
+    scgbody{irow, 4} = PRM.load_case_combo_name(lcdir(clc));
+    scgbody{irow, 6} = PRM.load_case_combo_name(lcdir(jlc));
+    scgbody{irow, 9} = 'C';
+    % C 補正係数: SS7互換でfbがfb1式で決定したときのみ表示する。
+    scgbody{irow, 10} = fmt_C(fbn_by_fb1(inm, 1, ilc), C(ig1, 1, ilc));
+    scgbody{irow, 12} = fmt_C(fbn_by_fb1(inm, 3, clc), C(igc, 3, clc));
+    scgbody{irow, 14} = fmt_C(fbn_by_fb1(inm, 2, jlc), C(ig2, 2, jlc));
+
+    % fbは軸力を考慮する場合はN行、それ以外はM行に表示する。
+    irow = irow + 1;
+    scgbody{irow, 9} = 'fb';
+    scgbody{irow, 10} = fmt_ceil_abs(fbny(inm, 1, ilc), 1);
+    scgbody{irow, 12} = fmt_ceil_abs(fbny(inm, 3, clc), 1);
+    scgbody{irow, 14} = fmt_ceil_abs(fbny(inm, 2, jlc), 1);
+
+    if has_axial
+      % --- N ---
+      scgbody{irow, 1} = 'N';
+      scgbody{irow,2} = fmt1(-dfn(inm,1,ilc)*1e-3);
+      nc_ = -result.nomgc.Ncn(inm,clc)*1e-3;
+      scgbody{irow,4} = fmt1(nc_);
+      scgbody{irow,6} = fmt1(-dfn(inm,7,jlc)*1e-3);
       irow = irow + 1;
-      scgbody{irow, 1} = 'ｹｰｽ';
-      scgbody{irow, 2} = PRM.load_case_combo_name(ilc);
-      scgbody{irow, 4} = PRM.load_case_combo_name(clc);
-      scgbody{irow, 6} = PRM.load_case_combo_name(jlc);
-      scgbody{irow, 9} = 'C';
-      % C 補正係数: SS7互換でfbがfb1式で決定したときのみ表示する。
-      scgbody{irow, 10} = fmt_C(fbn_by_fb1(inm, 1, ilc), C(ig1, 1, ilc));
-      scgbody{irow, 12} = fmt_C(fbn_by_fb1(inm, 3, clc), C(igc, 3, clc));
-      scgbody{irow, 14} = fmt_C(fbn_by_fb1(inm, 2, jlc), C(ig2, 2, jlc));
+    end
 
-      if has_axial
-        % --- N ---
-        irow = irow + 1;
-        scgbody{irow, 1} = 'N';
-        scgbody{irow,2} = fmt1(-dfn(inm,1,ilc)*1e-3);
-        nc_ = -result.nomgc.Ncn(inm,clc)*1e-3;
-        scgbody{irow,4} = fmt1(nc_);
-        scgbody{irow,6} = fmt1(-dfn(inm,7,jlc)*1e-3);
-        scgbody{irow, 9} = 'fb';
-        scgbody{irow,10} = sprintf('%.1f', fbny(inm,1,ilc));
-        scgbody{irow,12} = sprintf('%.1f', fbny(inm,3,clc));
-        scgbody{irow,14} = sprintf('%.1f', fbny(inm,2,jlc));
-      end
+    % --- M ---
+    scgbody{irow, 1} = 'M';
+    scgbody{irow,2} = fmt1(-dfn(inm,5,ilc)*1e-6);
+    mc_ = -result.nomgc.Mcn(inm,clc)*1e-6;
+    scgbody{irow,4} = fmt1(mc_);
+    scgbody{irow,6} = fmt1(dfn(inm,11,jlc)*1e-6);
+    if has_axial
+      scgbody{irow, 9} = 'σc/fc';
+      scgbody{irow,10} = fmt_r(ration(inm,1,ilc));
+      scgbody{irow,12} = fmt_r(abs(ration(inm,14,clc)));
+      scgbody{irow,14} = fmt_r(ration(inm,7,jlc));
+    end
 
-      % --- M ---
+    % --- Q ---
+    irow = irow + 1;
+    scgbody{irow, 1} = 'Q';
+    scgbody{irow,2} = fmt1(dfn(inm,3,ilc)*1e-3);
+    scgbody{irow,6} = fmt1(dfn(inm,9,jlc)*1e-3);
+    scgbody{irow, 9} = 'σb/fb';
+    if has_axial
+      scgbody{irow,10} = fmt_r(ration(inm,5,ilc));
+      scgbody{irow,12} = fmt_r(ration(inm,13,clc));
+      scgbody{irow,14} = fmt_r(ration(inm,11,jlc));
+    else
+      scgbody{irow,10} = fmt_r(gri(ing,ilc));
+      scgbody{irow,12} = fmt_r(grc(ing,clc));
+      scgbody{irow,14} = fmt_r(grj(ing,jlc));
+    end
+
+    if has_axial
+      % --- σc ---
       irow = irow + 1;
-      scgbody{irow, 1} = 'M';
-      scgbody{irow,2} = fmt1(-dfn(inm,5,ilc)*1e-6);
-      mc_ = -result.nomgc.Mcn(inm,clc)*1e-6;
-      scgbody{irow,4} = fmt1(mc_);
-      scgbody{irow,6} = fmt1(dfn(inm,11,jlc)*1e-6);
-      if has_axial
-        scgbody{irow, 9} = 'σc/fc';
-        scgbody{irow,10} = fmt_r(ration(inm,1,ilc));
-        scgbody{irow,12} = fmt_r(abs(ration(inm,14,clc)));
-        scgbody{irow,14} = fmt_r(ration(inm,7,jlc));
-      else
-        scgbody{irow, 9} = 'fb';
-        scgbody{irow,10} = sprintf('%.1f', fbny(inm,1,ilc));
-        scgbody{irow,12} = sprintf('%.1f', fbny(inm,3,clc));
-        scgbody{irow,14} = sprintf('%.1f', fbny(inm,2,jlc));
-      end
+      scgbody{irow, 1} = 'σc';
+      scgbody{irow, 2} = fmt1(abs(stn(inm,1,ilc)));
+      scgbody{irow, 4} = fmt1(abs(result.nomgc.stcN(inm, clc)));
+      scgbody{irow, 6} = fmt1(abs(stn(inm,7,jlc)));
+      scgbody{irow, 9} = 'TOTAL';
+      scgbody{irow,10} = fmt_r(gri(ing,ilc));
+      scgbody{irow,12} = fmt_r(grc(ing,clc));
+      scgbody{irow,14} = fmt_r(grj(ing,jlc));
+    end
 
-      % --- Q ---
-      irow = irow + 1;
-      scgbody{irow, 1} = 'Q';
-      scgbody{irow,2} = fmt1(dfn(inm,3,ilc)*1e-3);
-      scgbody{irow,6} = fmt1(dfn(inm,9,jlc)*1e-3);
-      if has_axial
-        scgbody{irow, 9} = 'σb/fb';
-        scgbody{irow,10} = fmt_r(ration(inm,5,ilc));
-        scgbody{irow,12} = fmt_r(ration(inm,13,clc));
-        scgbody{irow,14} = fmt_r(ration(inm,11,jlc));
-      else
-        scgbody{irow, 9} = 'σb/fb';
-        scgbody{irow,10} = fmt_r(gri(ing,ilc));
-        scgbody{irow,12} = fmt_r(grc(ing,clc));
-        scgbody{irow,14} = fmt_r(grj(ing,jlc));
-      end
+    % --- σb ---
+    irow = irow + 1;
+    scgbody{irow, 1} = 'σb';
+    scgbody{irow, 2} = fmt1(abs(stn(inm,5,ilc)));
+    scgbody{irow, 4} = fmt1(abs(result.nomgc.stcM(inm, clc)));
+    scgbody{irow, 6} = fmt1(abs(stn(inm,11,jlc)));
+    scgbody{irow, 9} = 'τ/fs';
+    scgbody{irow,10} = fmt_r(gsi(ing,ilc));
+    scgbody{irow,14} = fmt_r(gsj(ing,jlc));
 
-      if has_axial
-        % --- σc ---
-        irow = irow + 1;
-        scgbody{irow, 1} = 'σc';
-        scgbody{irow, 2} = fmt1(abs(stn(inm,1,ilc)));
-        scgbody{irow, 4} = fmt1(abs(result.nomgc.stcN(inm, clc)));
-        scgbody{irow, 6} = fmt1(abs(stn(inm,7,jlc)));
-        scgbody{irow, 9} = 'TOTAL';
-        scgbody{irow,10} = fmt_r(gri(ing,ilc));
-        scgbody{irow,12} = fmt_r(grc(ing,clc));
-        scgbody{irow,14} = fmt_r(grj(ing,jlc));
-      end
+    % --- τ ---（鉛直方向せん断応力度。分析層の保存値を参照）
+    irow = irow + 1;
+    scgbody{irow, 1} = 'τ';
+    scgbody{irow, 2} = fmt1(abs(stn(inm,PRM.STN_TAUV_I,ilc)));
+    scgbody{irow, 6} = fmt1(abs(stn(inm,PRM.STN_TAUV_J,jlc)));
 
-      % --- σb ---
-      irow = irow + 1;
-      scgbody{irow, 1} = 'σb';
-      scgbody{irow, 2} = fmt1(abs(stn(inm,5,ilc)));
-      scgbody{irow, 4} = fmt1(abs(result.nomgc.stcM(inm, clc)));
-      scgbody{irow, 6} = fmt1(abs(stn(inm,11,jlc)));
-      scgbody{irow, 9} = 'τ/fs';
-      scgbody{irow,10} = fmt_r(gsi(ing,ilc));
-      scgbody{irow,14} = fmt_r(gsj(ing,jlc));
-
-      % --- τ ---（鉛直方向せん断応力度。分析層の保存値を参照）
-      irow = irow + 1;
-      scgbody{irow, 1} = 'τ';
-      scgbody{irow, 2} = fmt1(abs(stn(inm,PRM.STN_TAUV_I,ilc)));
-      scgbody{irow, 6} = fmt1(abs(stn(inm,PRM.STN_TAUV_J,jlc)));
-
-      % --- 警告・注意行（SS7互換） ---
-      if max([gri(ing,ilc), grc(ing,clc), grj(ing,jlc)]) > 1.0
-        irow = irow + 1;
-        scgbody{irow, 1} = ['警告  672： S梁で曲げ応力度が' ...
-          '許容曲げ応力度を超えています。'];
-      end
-      if max([gsi(ing,ilc), gsj(ing,jlc)]) > 1.0
-        irow = irow + 1;
-        scgbody{irow, 1} = ['警告  673： S梁でせん断応力度が' ...
-          '許容せん断応力度を超えています。'];
-      end
-      if is_deflection_ng_
-        irow = irow + 1;
-        scgbody{irow, 1} = ['注意  675： S梁でたわみが鋼構造設計規準の' ...
-          '制限値(1/300)を超えています。'];
-      end
-      if ~is_ok_slr_
-        irow = irow + 1;
-        scgbody{irow, 1} = ['注意  676： S梁で横補剛が基準解説書の' ...
-          '制限値を満たしていません。'];
-      end
-
-      % この梁エントリの最終行以外を CONT_MARKER 連結
-      for r_ = irow_block_start:irow-1
-        scgbody{r_, ncol} = PRM.CONT_MARKER;
-      end
+    return
   end
-end
-scgbody = scgbody(1:irow, :);
 
-return
+  function ilc = pick_max_case(table_, idlc)
+  %pick_max_case - 指定した方向の最大検定比のケース番号を返す
+  %
+  %   ilc = pick_max_case(table_, idlc) は、名目梁の検定位置ごとに
+  %   候補から決定ケースを選び、全荷重ケースでの番号を返す。
+  %
+  %   入力引数:
+  %     table_ - 各名目梁の検定比から1を引いた値 [nng×nlc]
+  %     idlc   - 比較する荷重ケース番号
+  %
+  %   出力引数:
+  %     ilc - 決定ケースの番号
+    [~, best_] = max(table_(ing, idlc) + tiebreak(idlc));
+    ilc = idlc(best_);
+
+    return
+  end
 
   function reps = pick_representative(cands)
   %pick_representative - 符号グループごとに代表1部材を選定

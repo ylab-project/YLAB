@@ -174,35 +174,6 @@ if do_stress_eval
     cs = stress_constraint.cs + coptions.alfa_stress_ratio;
     bn = stress_constraint.bn + coptions.alfa_stress_ratio;
   end
-
-  if need_result
-    % 表示用ケース選択で使う梁応力比と軸力マスクだけ取り出す
-    % 他の応力・座屈結果は末尾で stress_result から直接代入する
-    gri = stress_result.gri;
-    grj = stress_result.grj;
-    grc = stress_result.grc;
-    girderSectionAxialMask = stress_result.girder_axial_mask;
-
-    % S梁断面算定表の表示用採用ケース
-    tiebreak = zeros(1, size(gri, 2));
-    tiebreak(PRM.LT) = eps;
-    tiebreak(PRM.EXP) = eps;
-    tiebreak(PRM.EYP) = eps;
-    [~, girderSectionCase.ilc] = max(gri + tiebreak, [], 2);
-    [~, girderSectionCase.clc] = max(grc + tiebreak, [], 2);
-    [~, girderSectionCase.jlc] = max(grj + tiebreak, [], 2);
-
-    % S梁断面算定表の軸力検定表示有無
-    inm = nominal.girder.idnominal(:);
-    ilc = girderSectionCase.ilc(:);
-    clc = girderSectionCase.clc(:);
-    jlc = girderSectionCase.jlc(:);
-    sz = size(girderSectionAxialMask.i);
-    has_i = girderSectionAxialMask.i(sub2ind(sz, inm, ilc));
-    has_c = girderSectionAxialMask.c(sub2ind(sz, inm, clc));
-    has_j = girderSectionAxialMask.j(sub2ind(sz, inm, jlc));
-    girderSectionHasAxial = has_i | has_c | has_j;
-  end
 end
 %% 層間変形角とRC基礎梁の種別推定
 % LSFRの探索中は開始時の種別を使い、それ以外は対象階の倍率を求める。
@@ -431,9 +402,9 @@ if nargout >= 3
   result.frame_shear_ratio = frame_shear_ratio;
   return
 end
-result.gri = gri;
-result.grj = grj;
-result.grc = grc;
+result.gri = stress_result.gri;
+result.grj = stress_result.grj;
+result.grc = stress_result.grc;
 result.cri = stress_result.cri;
 result.crj = stress_result.crj;
 result.gsi = stress_result.gsi;
@@ -553,9 +524,7 @@ result.felement = felement;
 result.nodal_weight = calc_nodal_weight(com, sw, cxl, cyl, lm, idm2n);
 result.state = state;
 result.id_center_sel = stress_result.id_center_sel;
-result.girderSectionCase = girderSectionCase;
-result.girderSectionAxialMask = girderSectionAxialMask;
-result.girderSectionHasAxial = girderSectionHasAxial;
+result.girderSectionAxialMask = stress_result.girder_axial_mask;
 result.nomgc = stress_result.nomgc;
 
 return
