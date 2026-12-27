@@ -67,7 +67,8 @@ end
 % 初期解生成の部材情報と部材長を同じ上限断面から取得する。
 options.idphase = max_idphase;
 secdim_ub = secmgr.findNearestSection(ub, options);
-com = update_frame_data(secdim_ub, com, options);
+% 各フェーズには準備計算の分割を渡し、LSRでは候補ごとに再判定する。
+com = update_frame_data(secdim_ub, com, options, isfinite(first_lsfr));
 lm = calc_member_length_from_node(com.node, ...
   [com.member.property.idnode1 com.member.property.idnode2]);
 

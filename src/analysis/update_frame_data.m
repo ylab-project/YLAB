@@ -1,7 +1,8 @@
-function com = update_frame_data(secdim, com, options)
+function com = update_frame_data(secdim, com, options, do_lsfr)
 %update_frame_data - 評価断面の座標と柱の解析用分割を確定する
 %
-%   com = update_frame_data(secdim, com, options) は、構造階高を更新し、
+%   com = update_frame_data(secdim, com, options, do_lsfr) は、
+%   構造階高と節点座標を更新する。準備計算と最終解析では、
 %   選択した天端が柱内にある場合だけブレースの接続節点を設ける。
 %   RC柱（PRM.RCRS）は分割せず元の柱脚に接続する。
 %   分割要否が変わった場合に限り部材番号と依存する対応を再構成する。
@@ -10,6 +11,7 @@ function com = update_frame_data(secdim, com, options)
 %     secdim  - 評価する断面寸法 [nsec×7] (mm)
 %     com     - 入力柱と現在の解析用部材を持つ共通データ
 %     options - 解析オプション
+%     do_lsfr - LSFRの探索中は柱の分割を固定する（省略時は再判定）
 %
 %   出力引数:
 %     com - 座標、分割部材、自由度および荷重対応を更新した共通データ
@@ -29,6 +31,20 @@ if any(dz0 ~= nodez(idg2) - nodez(idg1))
   com.member.girder = countup_girder_stiffening(com, lm);
   [com.member.girder, com.nominal.girder] = ...
     countup_girder_stiffening_direct(com, lm);
+end
+
+% LSFRでは準備計算の接続を保つ。分割節点は構造階高の更新対象外で、
+% 取り付き高さは入力の標準高さと梁レベルで決まる。傾斜柱では
+% 柱端の高さに応じて分割節点の平面座標を更新する。
+if nargin >= 4 && do_lsfr
+  mc = com.member.column;
+  ids = find(mc.type == PRM.COLUMN_FOR_BRACE_BODY);
+  if ~isempty(ids)
+    idn = mc.idnode1(ids);
+    [com.node.x(idn), com.node.y(idn)] = calc_split_node_xy( ...
+      com.node, com.member.column_input, ids, com.node.z(idn));
+  end
+  return
 end
 
 % 対象がないモデルでは分割の照合も対応の生成も行わない。
@@ -89,8 +105,9 @@ if ~isequal(ids, find(mc.type(1:nmc) == PRM.COLUMN_FOR_BRACE_BODY))
 else
   % 節点番号と自由度は維持し、取り付き位置だけを柱軸上で反映する。
   idn = mc.idnode1(ids);
-  [com.node.x(idn), com.node.y(idn), com.node.z(idn)] = ...
-    calc_split_node_xyz(com.node, ci, ids, z);
+  com.node.z(idn) = z(ids);
+  [com.node.x(idn), com.node.y(idn)] = calc_split_node_xy( ...
+    com.node, ci, ids, com.node.z(idn));
 end
 
 return
@@ -150,8 +167,8 @@ mc.idsplit = zeros(nmc, 1);
 addnode = node(ci.idnode1(ids), :);
 addnode.type(:) = PRM.NODE_BRACE_FOR_COLUMN;
 addnode.idrep(:) = 0;
-[addnode.x, addnode.y, addnode.z] = calc_split_node_xyz( ...
-  com.node, ci, ids, z);
+addnode.z = z(ids);
+[addnode.x, addnode.y] = calc_split_node_xy(com.node, ci, ids, addnode.z);
 if nsplit > 0
   addnode.idz(:) = nz;
   addnode.zname(:) = blz.name;
@@ -263,26 +280,24 @@ end
 return
 end
 
-function [x, y, z] = calc_split_node_xyz(node, ci, ids, zall)
-%calc_split_node_xyz - 分割節点の座標を柱軸上に求める
+function [x, y] = calc_split_node_xy(node, ci, ids, z)
+%calc_split_node_xy - 分割節点の平面座標を柱軸上に求める
 %
-%   [x, y, z] = calc_split_node_xyz(node, ci, ids, zall) は、入力柱の
+%   [x, y] = calc_split_node_xy(node, ci, ids, z) は、入力柱の
 %   両端節点を取り付き高さで内挿する。鉛直柱では柱脚の平面座標と一致する。
 %
 %   入力引数:
 %     node - 節点座標を持つ構造体
 %     ci   - 入力柱（元の端節点を持つ）
 %     ids  - 分割する入力柱番号 [n×1]
-%     zall - 入力柱ごとの取り付き高さ [nmc×1] (mm)。分割しない柱はNaN
+%     z    - 分割する柱の取り付き高さ [n×1] (mm)
 %
 %   出力引数:
 %     x - 分割節点のX座標 [n×1] (mm)
 %     y - 分割節点のY座標 [n×1] (mm)
-%     z - 分割節点のZ座標 [n×1] (mm)
 
 in1 = ci.idnode1(ids);
 in2 = ci.idnode2(ids);
-z = zall(ids);
 ratio = (z - node.z(in1)) ./ (node.z(in2) - node.z(in1));
 x = node.x(in1) + ratio .* (node.x(in2) - node.x(in1));
 y = node.y(in1) + ratio .* (node.y(in2) - node.y(in1));

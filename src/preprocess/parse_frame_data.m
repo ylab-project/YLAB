@@ -79,10 +79,10 @@ xini = extract_initial_design_value(com, options);
 if ~isempty(xini)
   com.design.variable.value = xini(:);
 end
-secdim = com.secmgr.findNearestSection(com.design.variable.value, options);
-secdim = apply_initial_brb_sections(secdim, com);
+% 積算は入力柱の長さを使う。柱と梁の寸法が決まった時点で柱を
+% 分割し、同じ架構をブレースの製品選定と荷重の割り当てに使う。
 com = parse_steel_cost(com);
-com = update_frame_data(secdim, com, options);
+com = com.secmgr.neighborSearcher.initializeFrameData(com, options);
 idm2n = [com.member.property.idnode1 com.member.property.idnode2];
 lm = calc_member_length_from_node(com.node, idm2n);
 com.member.girder = countup_girder_stiffening(com, lm);
@@ -129,7 +129,7 @@ return
 end
 
 
-function  [idsec, vartype, idpvar] = set_idvar_to_design(com)
+function [idsec, vartype, idpvar] = set_idvar_to_design(com)
 %set_idvar_to_design - 断面形状別の設計変数と断面番号を整理する
 %
 %   [idsec, vartype, idpvar] = set_idvar_to_design(com) は、
@@ -237,6 +237,7 @@ idsec.wfs = find(section_shape' == PRM.WFS);
 idsec.hss = find(section_shape' == PRM.HSS);
 idsec.brb = find(section_shape' == PRM.BRB);
 idsec.hsr = find(section_shape' == PRM.HSR);
+
 return
 end
 
@@ -273,6 +274,7 @@ for istory=1:nstory
     idstory2num_var_girder(istory,jv) = length(iddd);
   end
 end
+
 return
 end
 

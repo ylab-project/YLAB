@@ -1,11 +1,13 @@
 classdef SectionNeighborSearcher < handle
-%SectionNeighborSearcher 近傍断面探索クラス
-%   断面の近傍探索と最近傍検索を行うクラス。
-%   最適化アルゴリズムに対して次の候補断面を提供します。
+%SectionNeighborSearcher - 設計変数から近傍の断面を選ぶ
+%
+%   柱と梁の断面を選び、座屈拘束ブレースの製品を座屈長さに応じて
+%   選ぶ。近傍探索では同じ設計変数を使う断面の候補を列挙する。
 %
 %   プロパティ:
 %     idHgap2var - 梁せい差評価の変数IDペア [ngap×2]
 %     idHgap2sec - 梁せい差評価の断面IDペア [ngap×2]
+%     idBrbLengthDim - 座屈長さを再利用するときに照合する寸法の添字
 %     options    - オプション構造体（reqHgap, tolHgapを含む）
 %
 %   参考:
@@ -18,6 +20,7 @@ properties (SetAccess = private)
   idMapper_    % IDマッピングオブジェクト
   standardAccessor_ % 標準値アクセサオブジェクト
   brbLength_   % 候補の断面別座屈長さを返す関数
+  idBrbLengthDim  % BRBの座屈長さの照合に使う断面寸法の線形添字
   isvar_       % 設計変数フラグ [nxvar×1]（偽=固定）
   dimension_   % 全断面のdimension配列（初期化時に設定）
 
@@ -42,10 +45,11 @@ methods
   %% コンストラクタ
   function obj = SectionNeighborSearcher(idHgap2var, idHgap2sec, ...
     options, idMapper, standardAccessor, dimension, brb_length, isvar)
-  %SectionNeighborSearcher コンストラクタ
+  %SectionNeighborSearcher - 断面の近傍を探索するオブジェクトを作成する
+  %
   %   obj = SectionNeighborSearcher(idHgap2var, idHgap2sec, options,
   %     idMapper, standardAccessor, dimension, brb_length, isvar) は、
-  %   近傍断面探索オブジェクトを作成します。
+  %   断面の近傍探索に使う変数と断面の対応を求める。
   %
   %   入力引数:
   %     idHgap2var - 変数IDペア [ngap×2]
@@ -56,12 +60,17 @@ methods
   %     idMapper   - IDマッピングオブジェクト
   %     standardAccessor - 標準値アクセサオブジェクト
   %     dimension  - 全断面のdimension配列
-  %     brb_length - 断面寸法から断面別の最大座屈長さを返す関数。
-  %                  省略時は空
+  %     brb_length - 断面ごとの最大座屈長さ (mm) を返す関数。
+  %                  生成時に指定できる。省略時は空。
+  %                  準備計算ではBRBがあれば柱の分割を確定した後に
+  %                  この関数を設定する。
   %     isvar      - 設計変数フラグ [nxvar×1]（偽=固定）。断面選定で
   %                  可変な梁せいと固定した梁せいを区別する。
   %                  省略時は空
-  
+  %
+  %   出力引数:
+  %     obj - 断面の近傍を探索するオブジェクト
+
   % 引数の設定
   obj.idHgap2var_ = idHgap2var;
   obj.idHgap2sec_ = idHgap2sec;

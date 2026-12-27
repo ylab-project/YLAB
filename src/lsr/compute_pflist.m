@@ -343,7 +343,7 @@ function [fval, cvec, pfval, vio] = compute_individual(xvar, secdim, ...
 %     pfval  - ペナルティ付き目的関数値（スカラー）
 %     vio    - 制約違反量 [1×numvio]
 
-com = update_frame_data(secdim, com, options);
+com = update_frame_data(secdim, com, options, is_lsfr_phase(options));
 cvec = analysis_constraint(xvar, secdim, com, options);
 fval = objective_lsr(secdim, com.secmgr, com.steel_cost, com.section);
 

@@ -22,8 +22,7 @@ function [xopt, fopt, exitflag, history] = lsr(xvar, com, history, ...
 %     exitflag   - 探索の終了状態
 %     history    - 採用履歴と、LSFRで最良の許容解を更新した記録
 
-first_lsfr = get_first_lsfr_phase(options.algorithm);
-do_lsfr = options.idphase >= first_lsfr;
+[do_lsfr, first_lsfr] = is_lsfr_phase(options);
 is_pure_lsr = ~do_lsfr;
 collect_lsr_timing = is_pure_lsr && ~isempty(options.lsfr_diagnostic_file);
 
@@ -203,7 +202,7 @@ for iter = start_iter+1:max_iter+1
   % 開始時と履歴からの再開時には詳細な解析結果を取得する。
   % 再解析の丸め差を避けるため、比較には保存した制約値を使う。
   if is_pure_lsr || iter == start_iter + 1 || idpfval ~= 1
-    com = update_frame_data(secdim, com, options);
+    com = update_frame_data(secdim, com, options, do_lsfr);
     [~, result, restoration] = analysis_constraint(xvar, secdim, com, ...
       options);
   end
@@ -478,7 +477,7 @@ return
     elseif do_lsfr
       x = write_back_xvar(secdim_, com, options);
     end
-    com = update_frame_data(secdim_, com, options);
+    com = update_frame_data(secdim_, com, options, do_lsfr);
     if freeze_rc && ~isfield(com, 'rank_rc_girder')
       % 同じ架構解析で求めたRC梁の種別を、以後の候補評価に渡す。
       [cvec_, ~, ~, com.rank_rc_girder] = analysis_constraint( ...
