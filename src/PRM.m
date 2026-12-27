@@ -422,9 +422,7 @@ classdef PRM
     MAX_NUM_PHASE = 100       % 最大フェーズ数
     MAX_FUSION_STALL = 3      % PFの連続非改善による打切り
     MAX_NUM_FUSION_OPERATION = 64  % 単独の実PFで選ぶ追加操作数の上限
-    MIN_NUM_FUSION_CANDIDATE = 10  % Fusionで選ぶ候補数の下限
-    MAX_NUM_RESTORATION_SEED = 50
-    MAX_NUM_RESTORATION_CANDIDATE = 50
+    MAX_NUM_FUSION_CANDIDATE = 3   % 経路探索後に実評価する候補数の上限
     TOL_MAX_VIOLATION = 1e-4
 
     %% LSFR採択戦略種別

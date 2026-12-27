@@ -199,38 +199,37 @@ for iter = start_iter+1:max_iter+1
   %   options.do_parallel = false;
   % end
 
-  % 採否と係数更新は、採択時に保存したfvalとcvecを基準にする。
-  % 再解析では詳細結果だけを取得し、比較基準の丸め差を持ち込まない。
-  com = update_frame_data(secdim, com, options);
-  member = com.member;
-  idmc2m = member.column.idme;
-  idm2n = [member.property.idnode1 member.property.idnode2];
-  mtype = member.property.type;
-  cgsr = com.cgsr;
-  Dgap = com.Dgap;
-  [~, result, restoration] = analysis_constraint(xvar, secdim, com, ...
-    options);
-  cxl = result.cxl;
-  % st = restoration.st;
-  % stc = restoration.stc;
-  % C = restoration.C;
-  vix = restoration.vix;
-  viy = restoration.viy;
-
-  % [~, ~, ~, ~, st, stc, ~, C, vix, viy] = ...
-  %   analysis_frame(secdim, com, options);
+  % LSFRで現在点を維持したときは同じ断面の解析結果を再利用する。
+  % 開始時と履歴からの再開時には詳細な解析結果を取得する。
+  % 再解析の丸め差を避けるため、比較には保存した制約値を使う。
+  if is_pure_lsr || iter == start_iter + 1 || idpfval ~= 1
+    com = update_frame_data(secdim, com, options);
+    [~, result, restoration] = analysis_constraint(xvar, secdim, com, ...
+      options);
+  end
 
   if do_lsfr
     [xlist, pflist, flist, clist, vlist, isexec, nlist0, ...
-      lsfr_history_info, sdlist, cache] = lsfr_iteration(xvar, fval, ...
-      cvec, result, restoration, pffun, @update_lsfr_penalty_values, ...
-      com, options, cache);
+      lsfr_history_info, sdlist, cache, idpfval] = lsfr_iteration( ...
+      xvar, fval, cvec, result, restoration, pffun, com, options, cache);
     nlist = size(xlist, 1);
     nexec = nexec + sum(isexec);
-    % 次の探索点は最小PFで選び、最良の許容解は全候補から記録する。
+    xvar = xlist(idpfval, :);
+    pfval = pflist(idpfval);
+    % 現在点を維持した反復も、全候補から最良の許容解を記録する。
     history.best_feasible = update_best_feasible(history.best_feasible, ...
       iter, xlist, sdlist, flist, clist, vlist);
   else
+    member = com.member;
+    idmc2m = member.column.idme;
+    idm2n = [member.property.idnode1 member.property.idnode2];
+    mtype = member.property.type;
+    cgsr = com.cgsr;
+    Dgap = com.Dgap;
+    cxl = result.cxl;
+    vix = restoration.vix;
+    viy = restoration.viy;
+
     % --- 近傍解生成 ---
     if collect_lsr_timing
       stage_timer = tic;
@@ -414,9 +413,8 @@ for iter = start_iter+1:max_iter+1
       time_evaluation = toc(stage_timer);
     end
     nexec = nexec + nlist;
+    [xvar, pfval, idpfval] = select_minpf(xlist, pflist);
   end
-
-  [xvar, pfval, idpfval] = select_minpf(xlist, pflist);
   vio = vlist(idpfval,:);
   cvec = clist(idpfval,:);
   fval = flist(idpfval);
@@ -589,37 +587,6 @@ return
   %     なし（外側の pffun を更新）
 
     pffun = @(f,c) calc_penalty(f,c,muvec,tau,penalty_method,ppp);
-
-    return
-  end
-%--------------------------------------------------------------------------
-  function [pflist_, vlist_, old_muvec_, new_muvec_] = ...
-      update_lsfr_penalty_values(flist_, clist_, current_vio_)
-  %update_lsfr_penalty_values - LSFR候補PFを更新後係数で再計算する
-  %
-  %   [pflist_, vlist_, old_muvec_, new_muvec_] = ...
-  %     update_lsfr_penalty_values(flist_, clist_, current_vio_) は、
-  %   外側のmuvecとpffunを更新し、保存済みの候補値を再評価する。
-  %
-  %   入力引数:
-  %     flist_, clist_ - 保存済みの候補目的関数値と制約値
-  %     current_vio_ - 現在点の制約違反量
-  %
-  %   出力引数:
-  %     pflist_, vlist_ - 更新後の候補PFと制約違反量
-  %     old_muvec_, new_muvec_ - 更新前後のペナルティ係数
-
-    old_muvec_ = muvec;
-    muvec = update_muvec(muvec, r, current_vio_);
-    refresh_pffun();
-    candidate_count_ = size(flist_, 1);
-    pflist_ = zeros(candidate_count_, 1);
-    vlist_ = zeros(size(clist_));
-    for candidate_index_ = 1:candidate_count_
-      [pflist_(candidate_index_), vlist_(candidate_index_, :)] = ...
-        pffun(flist_(candidate_index_), clist_(candidate_index_, :));
-    end
-    new_muvec_ = muvec;
 
     return
   end
@@ -807,7 +774,7 @@ return
   %   入力引数:
   %     processed_iter - 処理対象の反復番号
   %     （外側の pffun, fvalold, cvecold, vio, pfval, omega, options,
-  %     max_iter, muvec, r, is_pure_lsr, xold, resume_index, start_iter,
+  %     max_iter, muvec, r, xold, resume_index, start_iter,
   %     history, secdim0 を参照）
   %
   %   出力引数:
@@ -883,8 +850,8 @@ return
         return
       end
 
-      % 違反が残る制約の係数を増やし、次反復の候補評価と比較に反映する
-      if is_pure_lsr
+      % 前の反復の採否を確定してから、次の評価用に係数を更新する。
+      if processed_iter < max_iter
         muvec = update_muvec(muvec, r, vio);
         refresh_pffun();
       end
