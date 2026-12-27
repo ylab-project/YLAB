@@ -4,8 +4,7 @@ function [secdim, id] = findNearestSection(obj, xvar, options, ...
 %
 %   [secdim, id] = findNearestSection(obj, xvar, options,
 %   initial_guess) は、設計変数から最近傍の規格断面を選択する。
-%   直前の設計変数と選定断面があれば、選び直す代表断面を一度だけ
-%   求め、リストの選択と各リスト内の断面選択に使う。
+%   座屈拘束ブレースは柱と梁の寸法に応じた座屈長さで製品を選ぶ。
 %
 %   入力引数:
 %     obj           - SectionNeighborSearcherインスタンス
@@ -14,6 +13,8 @@ function [secdim, id] = findNearestSection(obj, xvar, options, ...
 %     initial_guess - 直前の設計変数と選定断面（.x、.secdim）。省略可能
 %                     .brb_length を持つ場合は、断面別の座屈長さ
 %                     [nsec×1] (mm) を固定して製品を選ぶ
+%                     .brb_lookup は事前解析点の生成時に柱と梁の
+%                     寸法に応じて座屈長さを返す関数
 %
 %   出力引数:
 %     secdim - 断面寸法配列 [nsec×7]
@@ -23,105 +24,23 @@ if nargin < 4
   initial_guess = [];
 end
 
-% 初期化
-id_mapper = obj.idMapper_;
-idSectionList = id_mapper.idSectionList;
-nsec = id_mapper.nsec;
-nlist = obj.standardAccessor_.nlist;
-if ~isempty(initial_guess)
-  changed_srep = obj.getChangedRepresentatives(xvar, initial_guess);
-  changed_list = false(nlist, 1);
-  changed_section = id_mapper.idsrep2sec(changed_srep);
-  changed_list_ids = idSectionList(changed_section);
-  changed_list_ids = changed_list_ids(changed_list_ids > 0);
-  changed_list(changed_list_ids) = true;
-  secdim = initial_guess.secdim;
-  id.slist = secdim(:, PRM.MAPPED_SECDIM_SLIST);
-  id.section = secdim(:, PRM.MAPPED_SECDIM_SECTION);
-else
-  changed_srep = [];
-  changed_list = true(nlist, 1);
-  secdim = obj.dimension_;
-  id.slist = zeros(nsec, 1);
-  id.section = zeros(nsec, 1);
-end
-
-% 各断面タイプのマッピング取得
-idwfs2slist = obj.idMapper_.idwfs2slist;
-idhss2slist = obj.idMapper_.idhss2slist;
-idbrbs2slist = obj.idMapper_.idbrbs2slist;
-idhsr2slist = obj.idMapper_.idhsr2slist;
-idtbs2slist = obj.idMapper_.idtbs2slist;
-
-% 断面リストごとの最近傍選択
-for idslist = 1:nlist
-  if ~changed_list(idslist)
-    continue
-  end
-  is_target = (idSectionList == idslist);
-  section_type = obj.standardAccessor_.getSectionType(idslist);
-
-  switch section_type
-    case PRM.WFS
-      is_target_wfs = (idwfs2slist == idslist);
-      [secwfs, ~, id_temp] = obj.findNearestSectionWfs( ...
-        xvar, idslist, options, initial_guess, changed_srep);
-      secdim(is_target, 1:5) = secwfs(is_target_wfs, :);
-      id.slist(is_target) = id_temp.slist(is_target_wfs);
-      id.section(is_target) = id_temp.section(is_target_wfs);
-
-    case PRM.HSS
-      is_target_hss = (idhss2slist == idslist);
-      [sechss, ~, id_temp] = obj.findNearestSectionHss( ...
-        xvar, idslist, options, initial_guess, changed_srep);
-      secdim(is_target, 1:3) = sechss(is_target_hss, 1:3);
-      id.slist(is_target) = id_temp.slist(is_target_hss);
-      id.section(is_target) = id_temp.section(is_target_hss);
-
-    case PRM.BRB
-      continue
-
-    case PRM.HSR
-      is_target_hsr = (idhsr2slist == idslist);
-      [sechsr, ~, id_temp] = obj.findNearestSectionHsr( ...
-        xvar, idslist, options);
-      secdim(is_target, 1:2) = sechsr(is_target_hsr, 1:2);
-      id.slist(is_target) = id_temp.slist(is_target_hsr);
-      id.section(is_target) = id_temp.section(is_target_hsr);
-
-    case {PRM.BWFS, PRM.BHSS, PRM.BHSR}
-      [secbrace, id_temp] = obj.findNearestSectionBraceSteel( ...
-        xvar, idslist, is_target);
-      secdim(is_target, 1:5) = secbrace;
-      id.slist(is_target) = id_temp.slist;
-      id.section(is_target) = id_temp.section;
-
-    case PRM.RCRS
-      id.slist(is_target) = 0;
-      id.section(is_target) = 0;
-
-    case PRM.TB
-      is_target_tb = (idtbs2slist == idslist);
-      [sectb, id_temp] = obj.findNearestSectionTb(idslist);
-      secdim(is_target, 1:3) = sectb(is_target_tb, 1:3);
-      id.slist(is_target) = id_temp.slist(is_target_tb);
-      id.section(is_target) = id_temp.section(is_target_tb);
-
-    otherwise
-      id.slist(is_target) = 0;
-      id.section(is_target) = 0;
-  end
-end
+[secdim, id] = obj.findNearestSectionFrame(xvar, options, initial_guess);
 
 % 柱・梁の寸法確定後に同一製品を使う部材群のサブ番号を選ぶ。
+id_mapper = obj.idMapper_;
+idbrbs2slist = id_mapper.idbrbs2slist;
 if ~isempty(idbrbs2slist)
-  if isfield(initial_guess, 'brb_length')
+  fixed = isfield(initial_guess, 'brb_length');
+  if fixed
     lengths = initial_guess.brb_length;
+  elseif isfield(initial_guess, 'brb_lookup')
+    % 座屈長さを再利用しても製品は候補ごとに選び直す。
+    lengths = initial_guess.brb_lookup(secdim, obj.brbLength_);
   else
     lengths = obj.brbLength_(secdim, options);
   end
   is_brb = id_mapper.idsec2shape == PRM.BRB;
-  [secbrb, selected] = select_brb_sections(obj, xvar, lengths);
+  [secbrb, selected] = select_brb_sections(obj, xvar, lengths, fixed);
   secdim(is_brb, 1:4) = secbrb;
   id.slist(is_brb) = idbrbs2slist;
   id.section(is_brb) = selected;
@@ -134,53 +53,64 @@ secdim(:, PRM.MAPPED_SECDIM_SECTION) = id.section;
 return
 end
 
-function [brbsec, rows] = select_brb_sections(obj, xvar, lengths)
+function [brbsec, rows] = select_brb_sections(obj, xvar, lengths, fixed)
 %select_brb_sections - 材料と目標面積から幾何形状に合う製品を選ぶ
 %
-%   [brbsec, rows] = select_brb_sections(obj, xvar, lengths) は、
-%   代表断面が選べる製品から選び、同じ代表断面に同じ製品を割り当てる。
+%   [brbsec, rows] = select_brb_sections(obj, xvar, lengths, fixed) は、
+%   同じ代表断面に同じ製品を割り当てる。座屈長さを固定した予測では、
+%   材料、目標公称断面積、最大座屈長さのいずれかが変わると選び直す。
 %
 %   入力引数:
 %     obj - 断面の近傍を探索するクラス
 %     xvar - 設計変数（目標とする材料ID、公称断面積 cm²）
 %     lengths - 断面別の最大座屈長さ (mm)
+%     fixed - 基点の座屈長さを固定して予測するときに真
 %
 %   出力引数:
 %     brbsec - BRB断面ごとの製品寸法
 %     rows - BRB断面ごとの元の製品表の行番号
 
 mapper = obj.idMapper_;
+accessor = obj.standardAccessor_;
 group = mapper.idbrbs2repbrbs;
-idrepbrbs2sec = mapper.idrepbrbs2sec;
 vars = mapper.idrepbrbs2var;
 idrep2material = vars(:, PRM.SECDIM_BRB_V1);
-repbrbs = zeros(mapper.nrepbrbs, 4);
-selected = zeros(mapper.nrepbrbs, 1);
-% リストが異なっても、同じ材料変数を使う代表断面は共通の材料を選ぶ。
-for idvar = reshape(unique(idrep2material), 1, [])
-  allowed = obj.getBrbV1ofVar(idvar);
-  if isempty(allowed)
-    error('YLAB:Input:BrbMaterial', ...
-      '材料変数%dに共通するBRB製品がありません', idvar);
-  end
-  [~, j] = min(abs(allowed - xvar(idvar)));
-  material = allowed(j);
+area = xvar(vars(:, PRM.SECDIM_BRB_V2));
+n = mapper.nrepbrbs;
+% 同じ製品を使う全断面のうち、最も長い座屈長さでサブ番号を決める。
+lengths = lengths(:);
+Lk = accumarray(group, lengths(mapper.idbrbs2sec), [n 1], @max, 0);
 
-  for k = reshape(find(idrep2material == idvar), 1, [])
-    % 同じ代表断面に属する全断面の最大座屈長さで製品を選ぶ。
-    idsec = mapper.getSectionsWithSameRepresentative(idrepbrbs2sec(k));
-    [product, idsection] = obj.standardAccessor_.getValidBrbProducts( ...
-      idsec);
-    indices = find(product.dimension(:, PRM.SECLIST_BRB_PRODUCT) ...
-      == material);
-    p = product(indices, :);
-    Lk = max(lengths(idsec));
-    area = xvar(vars(k, PRM.SECDIM_BRB_V2));
-    j = select_brb_product(p.Anominal, p.dimension(:, ...
-      PRM.SECLIST_BRB_SUBTYPE), p.Lkmax, area, Lk);
+% 実評価では候補の柱・梁の寸法から全代表断面の製品を選び直す。
+if fixed
+  key = [reshape(xvar(idrep2material), [], 1) area(:) Lk];
+  selection = accessor.currentBrbSelection;
+end
+if fixed && ~isempty(selection)
+  changed = any(key ~= selection.key, 2);
+  repbrbs = selection.dimension;
+  selected = selection.rows;
+else
+  changed = true(n, 1);
+  repbrbs = zeros(n, 4);
+  selected = zeros(n, 1);
+end
+
+if any(changed)
+  products = accessor.getCurrentBrbProducts();
+  % 同じ材料変数を使う代表断面は共通の材料を同じ順に持つ。
+  for k = reshape(find(changed), 1, [])
+    p = products{k};
+    [~, i] = min(abs(p.material - xvar(idrep2material(k))));
+    indices = p.indices{i};
+    j = select_brb_product(p.Anominal(indices), p.dimension(indices, ...
+      PRM.SECLIST_BRB_SUBTYPE), p.Lkmax(indices), area(k), Lk(k));
     row = indices(j);
-    repbrbs(k, :) = product.dimension(row, :);
-    selected(k) = idsection(row);
+    repbrbs(k, :) = p.dimension(row, :);
+    selected(k) = p.rows(row);
+  end
+  if fixed
+    accessor.updateBrbSelection(key, repbrbs, selected);
   end
 end
 brbsec = repbrbs(group, :);

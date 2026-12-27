@@ -15,10 +15,13 @@ classdef SectionStandardAccessor < handle
 % Properties:
 %   idPhase - 現在のフェーズID (デフォルト: 999)
 %   validSectionFlagCell - 有効断面フラグ {nlist×1} cell配列
+%   currentBrbSelection - 座屈長さを固定して直前に選んだ製品と選定条件
 %
 % Methods:
 %   getNominalH - H形鋼のH公称値取得
 %   getNominalB - H形鋼のB公称値取得
+%   getCurrentWfsRows - 共通の呼称せいと規格表の有効行を取得
+%   getWfsDimension - 規格表の行番号に対応するH形鋼の寸法取得
 %   getStandardTw - H形鋼のtw規格値取得
 %   getStandardTf - H形鋼のtf規格値取得
 %   getStandardD - HSS断面のD規格値取得
@@ -27,6 +30,8 @@ classdef SectionStandardAccessor < handle
 %   getStandardV2 - BRB断面のV2規格値取得
 %   getValidSectionDimension - 断面が選べる候補断面の寸法取得
 %   getValidBrbProducts - 断面が選べるBRB製品行取得
+%   getCurrentBrbProducts - 代表断面別の有効製品と材料別の行番号取得
+%   updateBrbSelection - 座屈長さを固定した製品選定の結果を保存
 %   extractValidSectionFlags - 有効断面フラグ抽出
 %
 % 使用例:
@@ -41,6 +46,12 @@ properties (Access = private)
   currentSectionRowCell_       % 現在フェーズの候補断面表の行番号
   validSectionFlagCell_        % 全フェーズの有効性フラグ
   currentValidSectionFlagCell_ % 現在フェーズの有効性フラグ
+  currentWfsRowCell_           % 変数別の共通の呼称せいと規格表の行番号
+  currentBrbProductCell_       % 代表断面ごとの製品と材料別の行番号
+end
+
+properties (SetAccess = private)
+  currentBrbSelection  % 代表断面ごとの選定条件、製品寸法と元の行番号
 end
 
 properties (Dependent)

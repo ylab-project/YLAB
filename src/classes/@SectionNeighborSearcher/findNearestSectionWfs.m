@@ -98,31 +98,43 @@ repHBnominal(~is_small_H, 2) = round(repHBnominal(~is_small_H, ...
 % 可変な梁せいの目標値は、同じ変数を梁せいに使う全代表断面に共通する
 % 公称せいのうち最も近い値とする。等距離なら小さい側を採る。固定した
 % 梁せいは入力値を目標値とする。
+rows = cell(nrepwfs, 1);
 idvarH = idrepwfs2var(changed_idx, PRM.SECDIM_WFS_H);
 for idvar = reshape(unique(idvarH(obj.isvar_(idvarH))), 1, [])
   is_target = idvarH == idvar;
-  Hset = obj.getNominalHofVar(idvar);
+  [Hset, valid] = obj.getNominalHofVar(idvar);
   if isempty(Hset)
     throw_err('List', 'NoWfsCandidate', ...
       idrepwfs2wfs(changed_idx(find(is_target, 1))));
   end
   [~, idx_H] = min(abs(Hset - xvar(idvar)));
   repHBnominal(changed_idx(is_target), 1) = Hset(idx_H);
+  if ~isempty(valid)
+    % 行番号は変更の有無や規格表にかかわらず全共有断面の番号順に並ぶ。
+    rows(idrepwfs2var(:, PRM.SECDIM_WFS_H) == idvar) = valid(:, idx_H);
+  end
 end
 
 % 変更した代表断面だけを検索
 for id_ = changed_idx(:)'
   % 代表断面に属する全断面が選べる候補断面の寸法と行番号を取得
   idwfs = idrepwfs2wfs(id_);
-  idsec = obj.idMapper_.getSectionsWithSameRepresentative( ...
-    idrepwfs2sec(id_));
-  [secdimlist, idsection] = ...
-    obj.standardAccessor_.getValidSectionDimension(idsec);
+  idsection = rows{id_};
+  if isempty(idsection)
+    % 固定の梁せいと共有しない梁せいは全ての有効行から選定する。
+    idsec = obj.idMapper_.getSectionsWithSameRepresentative( ...
+      idrepwfs2sec(id_));
+    [secdimlist, idsection] = ...
+      obj.standardAccessor_.getValidSectionDimension(idsec);
+  else
+    % 共有する可変の梁せいは選んだ呼称せいに一致する行だけを調べる。
+    secdimlist = obj.standardAccessor_.getWfsDimension(idslist, idsection);
+  end
   if isempty(idsection)
     throw_err('List', 'NoWfsCandidate', idwfs);
     return
   end
-  
+
   % 寸法値と幅厚比の事前計算
   H_nom_values = secdimlist(:, PRM.SECDIM_WFS_H_NOM);  % 公称値
   B_nom_values = secdimlist(:, PRM.SECDIM_WFS_B_NOM);  % 公称値
@@ -130,33 +142,31 @@ for id_ = changed_idx(:)'
   B_actual_values = secdimlist(:, 2);  % 実寸
   tw_values = secdimlist(:, 3);
   tf_values = secdimlist(:, 4);
-  % rtw_values = H_nom_values ./ tw_values;  % ウェブ幅厚比（公称値）
-  % rtf_values = B_nom_values ./ tf_values;  % フランジ幅厚比（公称値）
   rtw_values = H_actual_values ./ tw_values;  % ウェブ幅厚比（実寸）
   rtf_values = B_actual_values ./ tf_values;  % フランジ幅厚比（実寸）
-  
+
   % 設計変数から目標値を取得
   H_target = repHBnominal(id_, 1);  % H公称値（丸め処理済み）
   B_target = repHBnominal(id_, 2);  % B公称値（丸め処理済み）
   tw_target = repwfs(id_, 3);  % 板厚（xvarから初期化済み）
   tf_target = repwfs(id_, 4);  % 板厚（xvarから初期化済み）
-  
+
   % 完全一致をチェック（H,Bは目標値と公称値で比較、板厚は実寸値）
   exact_match = (H_target == H_nom_values) & ...
     (B_target == B_nom_values) & (tw_target == tw_values) & ...
     (tf_target == tf_values);
-  
+
   if any(exact_match)
     idx_found = find(exact_match, 1);
   else
     % Step 1: 梁せいの条件を満たす候補から最も近い公称幅を選ぶ
     if obj.isvar_(idrepwfs2var(id_, PRM.SECDIM_WFS_H))
-      % 共通の呼称せいを選んだ可変グループでは他の呼称を候補に含めない。
+      % 梁せいが可変なら、目標の呼称せいと一致する候補に限る。
       isGivenH = H_nom_values == H_target;
     else
       isGivenH = abs(H_nom_values - H_target) <= options.tolHgap;
     end
-    
+
     if any(isGivenH)
       % H互換断面からB最近傍を選択
       B_distances = abs(B_nom_values - B_target);
@@ -166,24 +176,18 @@ for id_ = changed_idx(:)'
       % H値が最も近い断面を選択
       [~, idx_HB] = min(abs(H_nom_values - H_target));
     end
-    
+
     % 選択したH,B値を取得（公称値と実寸値）
-    H_nom_selected = H_nom_values(idx_HB);
     B_nom_selected = B_nom_values(idx_HB);
     H_actual_selected = H_actual_values(idx_HB);
     B_actual_selected = B_actual_values(idx_HB);
-    
-    % repHBnominalを更新（公称値を設定、旧実装の96行目に相当）
-    repHBnominal(id_, 1:2) = [H_nom_selected, B_nom_selected];
-    
-    % Step 2: 旧実装と同じロジックで板厚最適化（公称値で比較）
+
+    % 呼称幅が許容差内の候補から実寸の幅厚比で板厚を選ぶ。
     isGivenB = abs(B_nom_values - B_nom_selected) <= options.tolBgap;
     HB_match = isGivenH & isGivenB;
-    
+
     if any(HB_match)
       % 幅厚比距離を計算（実寸値を使用）
-      % rtw_target = H_nom_selected / tw_target;
-      % rtf_target = B_nom_selected / tf_target;
       rtw_target = H_actual_selected / tw_target;
       rtf_target = B_actual_selected / tf_target;
       rt_distances = (rtw_values - rtw_target).^2 + ...
@@ -195,7 +199,7 @@ for id_ = changed_idx(:)'
       idx_found = idx_HB;
     end
   end
-  
+
   % 結果を保存（実寸値）
   repwfs(id_, 1:5) = secdimlist(idx_found, 1:5);
   id.slist(id_) = idslist;

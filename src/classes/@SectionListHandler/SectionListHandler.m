@@ -163,6 +163,8 @@ classdef SectionListHandler < handle
           switch obj.section_type(i)
             case PRM.WFS
               % H形鋼の場合
+              % 呼称せいは、実せいを200 mm未満は25 mm単位、200 mm以上は
+              % 50 mm単位で四捨五入した値とする。
               is_small_H = list_sub.H<200;
               Hnominal = list_sub.H;
               Hnominal(is_small_H) = round(list_sub.H(is_small_H)/25)*25;
