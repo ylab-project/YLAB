@@ -1135,13 +1135,14 @@ function best = update_best_feasible(best, iter, xlist, sdlist, ...
 %   出力引数:
 %     best - 今回の反復までの更新記録
 
-% maxはNaNを無視するので、許容解は制約ごとの違反量から判定する。
-ids = find(all(vlist <= PRM.TOL_MAX_VIOLATION, 2));
+% maxは既定でNaNを無視するので、NaNを残して最大違反量を求める。
+% 制約値にNaNがある候補は、最大違反量がNaNになり許容解から外れる。
+maxvio = max(vlist, [], 2, 'includenan');
+ids = find(maxvio <= PRM.TOL_MAX_VIOLATION);
 if isempty(ids)
   return
 end
 % 反復内と反復間で最終出力と同じ順序を使い、同値なら先の解を残す。
-maxvio = max(vlist, [], 2);
 id = ids(1);
 for i = 2:numel(ids)
   j = ids(i);

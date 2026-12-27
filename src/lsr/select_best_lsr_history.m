@@ -114,10 +114,10 @@ function candidate = create_candidate(xvar, fval, vio, idtrial, ...
 %   出力引数:
 %     candidate - 比較用候補（評価値が無効な場合は空）
 
-% maxはNaNを無視するので、有限かどうかは制約ごとの違反量で調べる。
-maxvio = max(vio, [], 2);
+% maxは既定でNaNを無視するので、NaNを残して最大違反量を求める。
+maxvio = max(vio, [], 2, 'includenan');
 if isempty(xvar) || ~isscalar(fval) || ~isscalar(maxvio) ...
-    || ~isfinite(fval) || ~all(isfinite(vio))
+    || ~isfinite(fval) || ~isfinite(maxvio)
   candidate = struct([]);
   return
 end
