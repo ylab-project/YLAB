@@ -43,7 +43,6 @@ idmwfs2m = com.member.girder.idme(...         % H形梁→部材番号
   com.member.girder.section_type==PRM.WFS);
 idm2s = com.member.property.idsec;            % 部材→断面番号
 idmc2st = com.member.column.idstory;          % 柱→層番号
-idncgsr = com.cgsr.idnode;                    % 柱梁耐力比評価節点番号
 
 height_smooth = com.height_smooth;      % 梁せい平滑化固定データ
 
@@ -86,14 +85,11 @@ lm_weight = lmem.weight;
 % 梁剛比の平面振れ角重み（柱座屈長さ係数算定用）
 % SS7互換: 水平面内の振れ角のみ cos2θ を乗じ、鉛直傾きは考慮しない
 [wgx, wgy] = calc_plane_direction_weights(cxl);
-isxdir_member = com.cgsr.isxdir_member;
-isydir_member = com.cgsr.isydir_member;
 
 % 解析結果から断面諸元を取得
 A = msprop.A;                                 % 断面積
 Zy = msprop.Zy;                              % 弾性断面係数（Y軸）
 Zpy = msprop.Zpy;                            % 塑性断面係数（Y軸）
-Zpz = msprop.Zpz;                            % 塑性断面係数（Z軸）
 Em = msprop.E;                               % ヤング率
 Fm = msprop.F;                               % 基準強度
 
@@ -156,11 +152,10 @@ if do_stress_eval
   % 完全結果を要求する場合だけ第2出力（詳細結果）を受け取る
   stress_out = cell(1, 1+need_result);
   [stress_out{:}] = eval_nominal_allowable_stress_ratio(msdim, stn, A, ...
-    Iy, Iz, msprop.Zyceff, mtype, mstype, isxdir_member, ...
-    isydir_member, wgx, wgy, Em, Fm, idm2n, lb, lm, lm_bk_x, lm_bk_y, ...
-    lnm, mejoint, nominal, isgmirrored, idmg2mng, idmc2mnc, options, ...
-    beta, lcdir, idmc2st, com.column_bracing, Cng, Cnc, nomgc, ...
-    com.column_buckling_K);
+    Iy, Iz, msprop.Zyceff, mtype, mstype, idmc2m, wgx, wgy, Em, Fm, ...
+    idm2n, lb, lm, lm_bk_x, lm_bk_y, lnm, mejoint, nominal, ...
+    isgmirrored, idmg2mng, idmc2mnc, options, beta, lcdir, idmc2st, ...
+    com.column_bracing, Cng, Cnc, nomgc, com.column_buckling_K);
   stress_constraint = stress_out{1};
   if need_result
     stress_result = stress_out{2};
@@ -294,10 +289,13 @@ else
 end
 
 %% 柱梁耐力比制約
-% 帳票出力用に常時計算し、制約への組込みのみオプションに従う
-[concgsr, cgsr] = calc_cgstrength_ratio(Zpy, Zpz, vix, viy, ...
-  idncgsr, get_cgsr_member_nodes(com.member), idmc2m, mtype, Fm, ...
-  cxl, isxdir_member, isydir_member, com.cgsr.istarget);
+% 制約が無効でも、帳票用の詳細結果を返すときは耐力比を求める。
+if coptions.consider_joint_strength_ratio || need_result
+  [concgsr, cgsr] = calc_cgstrength_ratio(Zpy, msprop.Zpz, vix, viy, ...
+    com.cgsr.idnode, get_cgsr_member_nodes(com.member), idmc2m, mtype, ...
+    Fm, cxl, com.cgsr.isxdir_member, com.cgsr.isydir_member, ...
+    com.cgsr.istarget);
+end
 if coptions.consider_joint_strength_ratio
   concgsr = concgsr+coptions.alfa_joint_strength_ratio;
 else

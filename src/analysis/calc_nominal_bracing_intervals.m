@@ -40,7 +40,7 @@ function bracing = calc_nominal_bracing_intervals(axis_length, ...
 %     - 範囲外や非有限の値は除外も補正もせず点列へそのまま残す
 
 % 位置の同一視に用いる許容差 [mm]
-TOL_POINT = 1e-6;
+TOL_POINT = PRM.TOL_LENGTH_MM;
 
 % 有効補剛点の合成（置換では自動認識点を採らない）
 if is_replace
@@ -134,9 +134,9 @@ id_right = zeros(nchk, 1);
 
 for i = 1:nchk
   x = check_positions(i);
-  % 検定位置以下で最も右にある補剛点
+  % 同じ点とみなす範囲 [x - tol, x + tol] の上限で探し、下限で判定する。
   ip = find(points <= x + tol, 1, 'last');
-  if abs(points(ip) - x) <= tol
+  if points(ip) >= x - tol
     % 補剛点上では前後を別候補とする（端では外側を作らない）
     id_left(i) = ip - 1;
     if ip <= nint

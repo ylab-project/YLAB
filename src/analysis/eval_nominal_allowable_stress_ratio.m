@@ -1,9 +1,9 @@
 function [stress_constraint, stress_result] = ...
   eval_nominal_allowable_stress_ratio(msdim, stn, A, Iy, Iz, ...
-  Zyc, mtype, stype, isxdir, isydir, wgx, wgy, Em, Fm, ...
-  idm2n, lb, lm, lm_bk_x, lm_bk_y, lnm, mejoint, nominal, ...
-  isgmirrored, idmg2ng, idmc2nc, options, beta, lcdir, ...
-  col_idstory, column_bracing, Cng, Cnc, nomgc, column_buckling_K)
+  Zyc, mtype, stype, idmc2m, wgx, wgy, Em, Fm, idm2n, lb, lm, ...
+  lm_bk_x, lm_bk_y, lnm, mejoint, nominal, isgmirrored, idmg2ng, ...
+  idmc2nc, options, beta, lcdir, col_idstory, column_bracing, Cng, ...
+  Cnc, nomgc, column_buckling_K)
 %eval_nominal_allowable_stress_ratio - 名目部材の許容応力度比を算定する
 %
 %   [stress_constraint, stress_result] =
@@ -19,8 +19,7 @@ function [stress_constraint, stress_result] = ...
 %     Zyc         - 中央曲げ応力度用断面係数 [nme×1]
 %     mtype       - 部材タイプ [nme×1]
 %     stype       - 断面タイプ [nme×1]
-%     isxdir       - X方向計算に寄与する梁部材 [nme×1]
-%     isydir       - Y方向計算に寄与する梁部材 [nme×1]
+%     idmc2m      - 柱の部材番号 [nmec×1]
 %     wgx, wgy    - 梁剛比のX/Y方向平面振れ角重み cos2θ [nme×1]
 %                   （SS7互換: 水平面内の振れ角のみ考慮）
 %     Em          - ヤング係数 [nme×1]
@@ -41,8 +40,7 @@ function [stress_constraint, stress_result] = ...
 %     beta        - ブレース水平力分担率 [nst×nlc]
 %     lcdir       - 荷重ケース方向 [nlc×1]
 %     col_idstory - 柱の層番号 [nmc×1]
-%     column_bracing - 柱の方向別補剛点トポロジー (struct)
-%                   .x, .y [nnmc×(maxseg-1) logical]
+%     column_bracing - 柱の補剛点と接続部材番号 (struct)
 %     Cng         - 名目梁の4検定位置の修正係数C [nng×4×nlc]
 %     Cnc         - 名目柱の修正係数C [nnc×2×nlc]（局所y・z軸まわり）
 %     nomgc       - 名目梁中央データ (struct)
@@ -89,7 +87,7 @@ clam = pi*sqrt(Em./(0.6*Fm));
 ft = [Fm/1.5 Fm];
 fs = [Fm/(1.5*sqrt(3)) Fm/sqrt(3)];
 
-% 方向別入力の準備（isxdir/isydir は呼び出し側で算定済み）
+% 方向別入力の準備
 ilc_x = lcdir==PRM.EXP | lcdir==PRM.EXN;
 ilc_y = lcdir==PRM.EYP | lcdir==PRM.EYN;
 lg_bk_end = calc_buckling_girder_end_length(lnm, lm, mtype, ...
@@ -100,19 +98,18 @@ column_joint_y = nominal.column.joint(:, [3, 4]);
 % 方向別の座屈長さを算定（完全結果時のみ第2出力の詳細を受け取る）
 % 柱の断面二次モーメントはX方向に局所y軸まわり、Y方向に局所z軸
 % まわりを用いる。梁は該当方向のフレーム内曲げ（Iy）のまま
-is_column = mtype==PRM.COLUMN;
 I_bk_y = Iy;
-I_bk_y(is_column) = Iz(is_column);
+I_bk_y(idmc2m) = Iz(idmc2m);
 bkx_out = cell(1, 2+need_result);
-[bkx_out{:}] = calc_column_buckling_length(Iy, mtype, idm2n1, ...
-  idm2n2, isxdir, wgx, lg_bk_end, lnm, lm, lm_bk_x, Em, ...
-  mejoint, column_joint_x, nominal, idmc2nc, options, ...
-  beta, ilc_x, col_idstory, column_bracing.x, column_buckling_K.Kx);
+[bkx_out{:}] = calc_column_buckling_length(Iy, idmc2m, idm2n1, ...
+  idm2n2, PRM.X, wgx, lg_bk_end, lnm, lm, lm_bk_x, Em, mejoint, ...
+  column_joint_x, nominal, idmc2nc, options, beta, ilc_x, col_idstory, ...
+  column_bracing, column_buckling_K.Kx);
 bky_out = cell(1, 2+need_result);
-[bky_out{:}] = calc_column_buckling_length(I_bk_y, mtype, idm2n1, ...
-  idm2n2, isydir, wgy, lg_bk_end, lnm, lm, lm_bk_y, Em, ...
-  mejoint, column_joint_y, nominal, idmc2nc, options, ...
-  beta, ilc_y, col_idstory, column_bracing.y, column_buckling_K.Ky);
+[bky_out{:}] = calc_column_buckling_length(I_bk_y, idmc2m, idm2n1, ...
+  idm2n2, PRM.Y, wgy, lg_bk_end, lnm, lm, lm_bk_y, Em, mejoint, ...
+  column_joint_y, nominal, idmc2nc, options, beta, ilc_y, col_idstory, ...
+  column_bracing, column_buckling_K.Ky);
 lkc_x = bkx_out{1};
 lkc_y = bky_out{1};
 lbc_max_x = bkx_out{2};
@@ -124,10 +121,10 @@ end
 
 % 座屈長さの組み立て（柱は算定結果、柱以外は座屈用部材長）
 lkx = lm_bk_x(:);
-lkx(is_column) = lkc_x;
+lkx(idmc2m) = lkc_x;
 lky = zeros(nme, 3);
 lky(:,1) = lm_bk_y(:);
-lky(is_column,1) = lkc_y;
+lky(idmc2m,1) = lkc_y;
 lky(mtype==PRM.GIRDER,:) = lb(mtype==PRM.GIRDER,1:3);
 
 % 細長比と許容圧縮応力度の算定
@@ -173,15 +170,20 @@ nomgc.id_center_m = id_center_m;
 nomgc.A_center = A(id_center_m);
 nomgc.Z_center = Zyc(id_center_m);
 for j = 1:2
-  imc_ = id_center_m(:, j);
-  [fbn4_c, fb1_c] = calc_nominal_fb(msdim(imc_, :), Cng, ...
-    clam(imc_), ft(imc_, :), stype(imc_), nomgc.lb, options);
+  % 始端と同じ部材の中央位置は、上で求めた4位置の値を使う。
+  rows = find(id_center_m(:, j) ~= img1);
+  if isempty(rows)
+    continue
+  end
+  imc_ = id_center_m(rows, j);
+  [fbn4_c, fb1_c] = calc_nominal_fb(msdim(imc_, :), Cng(rows, :, :), ...
+    clam(imc_), ft(imc_, :), stype(imc_), nomgc.lb(rows, :), options);
   fcn4_c = calc_nominal_fc(A(imc_), Iy(imc_), Iz(imc_), ...
-    clam(imc_), Fm(imc_), nomgc.lb_vertical, nomgc.lb);
+    clam(imc_), Fm(imc_), nomgc.lb_vertical(rows, :), nomgc.lb(rows, :));
   jcol = j + 2;
-  fbn4(:, jcol, :) = fbn4_c(:, jcol, :);
-  fbn4_by_fb1(:, jcol, :) = fb1_c(:, jcol, :);
-  fcn4(:, jcol, :) = fcn4_c(:, jcol, :);
+  fbn4(rows, jcol, :) = fbn4_c(:, jcol, :);
+  fbn4_by_fb1(rows, jcol, :) = fb1_c(:, jcol, :);
+  fcn4(rows, jcol, :) = fcn4_c(:, jcol, :);
 end
 girder_axial_mask = build_girder_axial_mask(stn, nomgc.Ncn, ...
   An, nmtype, options);

@@ -138,8 +138,8 @@ com.member.brace.idmeg_selected2 = idmegb_selected2;
   com.cgsr.isydir_member] = countup_cgsr_node(com);
 com.ncgsr = length(com.cgsr.idnode);
 
-%% 方向別補剛点トポロジー
-% 断面寸法に依存しない補剛点判定を前処理で確定する
+%% 方向別の補剛点と柱頭・柱脚に接続する部材の番号
+% 柱の分割が変わると、接続する柱と梁の番号も求め直す。
 com.column_bracing = countup_column_bracing_topology(com);
 com.girder_bracing = countup_girder_bracing_topology(com);
 
