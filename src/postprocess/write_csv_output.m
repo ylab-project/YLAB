@@ -16,10 +16,9 @@ function [result, com] = write_csv_output(xvar, com, options, secdim)
 %     com     - 出力断面の座標と部材対応を持つ共通データ
 
 % 「仮定」の断面は、入力の仮定断面から求めた設計変数で選ぶ。
-% 座屈拘束ブレースには入力で指定した製品を割り当てる。
 secmgr = com.secmgr;
 secdim0 = secmgr.findNearestSection(com.design.variable.value, options);
-secdim0 = apply_initial_brb_sections(secdim0, com);
+secdim0 = apply_initial_brb_sections(secdim0, com, options);
 % 保存解を指定しないCHECKで、評価する設計変数が入力の仮定断面から
 % 求めた値と同じ場合は、指定製品を含む仮定断面をそのまま評価する。
 if nargin < 4 || isempty(secdim)
@@ -150,6 +149,13 @@ write_table(fout, '鉛直ブレース断面リスト(メーカー製品)', ...
   secb, stype, secdim0, com.secmgr);
 [bshead, bsbody] = write_cell_brace_manufacturer_section_list(...
   secb, stype, secdim0, com.secmgr);
+if strcmp(options.exemode, 'CHECK') && ~isempty(options.solutionfile) ...
+    && ~isempty(bsbody)
+  % 保存解の検定に使わない製品も、入力時に照合した品番で示す。
+  initial = com.section.initial.brace;
+  [found, rows] = ismember(initial.name, bsbody(:, 1));
+  bsbody(rows(found), 3) = initial.dimension(found);
+end
 
 write_table(fout, 'S柱断面(仮定)', cshead, csbody, true);
 write_table(fout, 'メーカー製柱脚断面(仮定)', cbshead, cbsbody, true);

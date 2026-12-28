@@ -24,13 +24,14 @@ idsg2s = secg.idsec;                    % 梁グループ→断面マネージ�
 idsc2s = secc.idsec;                    % 柱グループ→断面マネージャID
 idsb2s = secb.idsec;                    % ブレース→断面マネージャID
 
-secdim = apply_initial_brb_sections(secdim, com);
 is_brb = com.secmgr.idsec2stype == PRM.BRB;
 if any(is_brb)
   % 仮定製品の指定がない断面には入力の材料・目標面積を使う。
-  ids = find(is_brb & secdim(:, PRM.MAPPED_SECDIM_SECTION) == 0);
+  ids = find(is_brb);
+  secdim(ids, PRM.MAPPED_SECDIM_SLIST) = com.secmgr.idSectionList(ids);
   vars = com.secmgr.idsec2var(ids, 1:2);
   secdim(ids, 1:2) = reshape(com.design.variable.value(vars), [], 2);
+  secdim = apply_initial_brb_sections(secdim, com);
 end
 if isempty(inisecc) || isempty(inisecg)
   xini = [];

@@ -61,11 +61,23 @@ for il = reshape(unique(lists), 1, [])
     material = active.dimension(:, PRM.SECLIST_BRB_PRODUCT);
   end
   if any(index == 0)
-    % 仮定断面がない行は、入力の材料と面積に近い現フェーズの値を使う。
+    % 製品行のない断面は、材料と目標面積に近い規格値を使う。
     materials = unique(material);
-    target = permute(repbrbs(group, 1:2, :), [1 3 2]);
-    target = reshape(target, [], 2);
+    target = permute(repbrbs(group, :, :), [1 3 2]);
+    target = reshape(target, [], size(repbrbs, 2));
     for k = reshape(find(index == 0), 1, [])
+      if target(k, PRM.MAPPED_SECDIM_SLIST) == 0
+        % 選定対象外の仮定断面は開始フェーズで初めて選定する。
+        % 全フェーズの候補に合わせると目標面積が変わり得る。
+        selected(k, :) = target(k, 1:2);
+        continue
+      end
+      if ids(k) > 0
+        % CHECKで加えた検定用の製品は探索候補には含まれない。
+        p = obj.standardAccessor_.getListRecord(target(k, :));
+        selected(k, :) = [target(k, 1) p.Anominal];
+        continue
+      end
       [~, j] = min(abs(materials - target(k, 1)));
       areas = unique(active.Anominal(material == materials(j)));
       [~, i] = min(abs(areas - target(k, 2)));

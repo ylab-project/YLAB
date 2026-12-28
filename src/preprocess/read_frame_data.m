@@ -108,7 +108,7 @@ com.material = material;
 com.nma = size(material,1);
 
 %% 断面リスト
-section_list = set_section_list_block(dbc, input, com);
+[section_list, products] = set_section_list_block(dbc, input, com);
 com.sectionList = section_list;
 com.nsectionList = section_list.nlist;
 
@@ -283,6 +283,10 @@ section_brace_tension = set_section_vertical_brace_tension_block(dbc, com);
 if ~isempty(section_brace_tension)
   section_brace = [section_brace; section_brace_tension];
 end
+% 製品表との照合は断面リストと符号の対応が決まった時点で済ませる。
+[section_brace, initial_section_brace_manufacturer] = ...
+  set_initial_section_brace_manufacturer_block(dbc, section_brace, ...
+  section_list, products, com.material.name, options);
 section.brace = section_brace;
 
 %% 水平ブレース断面
@@ -322,8 +326,6 @@ initial_section_girder = read_initial_section_block(dbc, ...
   'S梁断面(仮定)', com.story.name);
 initial_section_column = read_initial_section_block(dbc, ...
   'S柱断面(仮定)', com.story.floor_name);
-initial_section_brace_manufacturer  = ...
-  set_initial_section_brace_manufacturer_block(dbc, com);
 initial.girder = initial_section_girder;
 initial.column = initial_section_column;
 
@@ -797,11 +799,11 @@ return
 end
 
 %--------------------------------------------------------------------------
-function section_list = set_section_list_block(dbc, input, com)
+function [section_list, products] = set_section_list_block(dbc, input, com)
 %set_section_list_block - 断面リストのファイルと材料を対応付ける
 %
-%   section_list = set_section_list_block(dbc, input, com) は、
-%   断面リストのファイルと材料を対応付ける。
+%   [section_list, products] = set_section_list_block(dbc, input, ...
+%     com) は、断面リストのファイルと材料を対応付ける。
 %
 %   入力引数:
 %     dbc - 入力データブロックの読込オブジェクト
@@ -810,6 +812,7 @@ function section_list = set_section_list_block(dbc, input, com)
 %
 %   出力引数:
 %     section_list - 断面リストの所在と材料の対応
+%     products - 仮定断面の照合に使う選定対象外の製品表
 
 data = dbc.get_data_block('断面リスト');
 n = size(data,1);
@@ -902,10 +905,10 @@ section_type_name = section_type_name_(iu1);
 section_type = section_type_(iu1);
 
 % 結果の保存（材料・コスト・フェーズは断面リストブロックの行単位）
-section_list = section_list.registerList(section_list_name, ...
-  section_type, section_type_name, iu2, file_name_, idmaterial_, ...
-  cost_factor_, cost_constant_, design_stress_factor_, isSN_, ...
-  idphase_, type_name_, com.material.name);
+[section_list, products] = section_list.registerList( ...
+  section_list_name, section_type, section_type_name, iu2, file_name_, ...
+  idmaterial_, cost_factor_, cost_constant_, design_stress_factor_, ...
+  isSN_, idphase_, type_name_, com.material.name);
 return
 end
 
@@ -1453,19 +1456,27 @@ return
 end
 
 %--------------------------------------------------------------------------
-function initial_section_brace = ...
-  set_initial_section_brace_manufacturer_block(dbc, ~)
+function [brace, initial] = ...
+  set_initial_section_brace_manufacturer_block(dbc, brace, list, ...
+  products, material_names, options)
 %set_initial_section_brace_manufacturer_block - 製品の仮定断面を読む
 %
-%   initial_section_brace = ...
-%   set_initial_section_brace_manufacturer_block(dbc, ~) は、
-%   メーカー製ブレースの仮定断面を読み込む。
+%   [brace, initial] = set_initial_section_brace_manufacturer_block( ...
+%     dbc, brace, list, products, material_names, options) は、
+%   品番を製品表で照合し、保存解を使わないCHECKでは検定用の行を
+%   加える。OPTでは初期値を設定する。
 %
 %   入力引数:
-%     dbc - 入力データブロックの読込オブジェクト
+%     dbc            - 入力データブロックの読込オブジェクト
+%     brace          - 符号と断面リスト番号を含むブレース断面表
+%     list           - 全フェーズの断面リスト
+%     products       - リストごとの選定対象外の製品表
+%     material_names - 解析材料名
+%     options        - 実行モードと保存解の指定
 %
 %   出力引数:
-%     initial_section_brace - ブレースの仮定断面
+%     brace   - OPTでは選定対象外の製品の区分IDと公称断面積を含む断面表
+%     initial - 入力の符号と製品表で確認した品番
 
 data = dbc.get_data_block('鉛直ブレース断面（メーカー製品）(仮定)');
 n = size(data,1);
@@ -1482,8 +1493,73 @@ for i=1:n
   dimension{i} = data{i,2};
 end
 
-% 結果の保存
-initial_section_brace = table(name, dimension);
+initial = table(name, dimension);
+for il = reshape(unique(brace.id_section_list(brace.type == PRM.BRB)), ...
+    1, [])
+  % 同じリストを使う全符号を照合してから、必要な行を一括で加える。
+  product = products{il};
+  rows = zeros(height(brace), 1);
+  for ib = reshape(find(brace.id_section_list == il), 1, [])
+    k = find(strcmp(name, brace.name{ib}), 1, 'last');
+    if isempty(k)
+      continue
+    end
+    symbol = dimension{k};
+    ids = find_brb_product_rows(list.list{il}, symbol, name{k});
+    if ~isempty(ids)
+      initial.dimension{k} = list.list{il}.symbol{ids(1)};
+      continue
+    end
+    ids = find_brb_product_rows(product, symbol, name{k});
+    if isempty(ids)
+      error('YLAB:Input:InitialSectionNotFound', ...
+        '仮定断面%sの製品%sが断面リスト%sの製品表にありません', ...
+        name{k}, symbol, list.name{il});
+    end
+    id = ids(1);
+    initial.dimension{k} = product.symbol{id};
+    if strcmp(options.exemode, 'CHECK')
+      if ~isempty(options.solutionfile)
+        % 表示には品番だけを使う。検定製品が決まってから警告する。
+        continue
+      end
+      if ~ismember(product.material(id), material_names)
+        error('YLAB:Input:BrbMaterial', ...
+          '仮定断面%sの製品%sの材料%sが定義されていません', ...
+          name{k}, symbol, product.material{id});
+      end
+      rows(ib) = id;
+      msg = '指定製品を検定用に追加します';
+      % 選定対象外の製品には元の割当がないので、入力順で選ぶ。
+      % 検定は続け、積算条件に差があるときは採用した値を知らせる。
+      idsubs = product.idsublist(ids);
+      idsub = idsubs(1);
+      if any(list.cost_factor(idsubs) ~= list.cost_factor(idsub)) || ...
+          any(list.cost_constant(idsubs) ~= list.cost_constant(idsub))
+        msg = sprintf(['%s。積算条件が異なるため、断面リストの' ...
+          '先頭の該当行（%d行目）のコスト係数%.15g、' ...
+          'コスト定数%.15gを使います'], msg, idsub, ...
+          list.cost_factor(idsub), list.cost_constant(idsub));
+      end
+    else
+      if isnan(product.Anominal(id))
+        error('YLAB:Input:BrbProduct', ...
+          '仮定断面%sの製品%sの公称断面積が不明です', name{k}, symbol);
+      end
+      % 候補に製品行を加えず、系列の公称断面積（cm²）を渡す。
+      brace.dimension(ib, 1:2) = [PRM.get_id_ubb_type(product.type(id)) ...
+        product.Anominal(id)];
+      msg = ['指定製品は候補に加えません。仮定断面欄には入力に' ...
+        '近い製品をフェーズ1の候補から選んで示します'];
+    end
+    throw_warn('List', 'BrbProductOutsideList', name{k}, ...
+      product.symbol{id}, list.name{il}, msg);
+  end
+  if any(rows)
+    list.addBrbProducts(il, product(unique(rows(rows > 0)), :));
+  end
+end
+
 return
 end
 

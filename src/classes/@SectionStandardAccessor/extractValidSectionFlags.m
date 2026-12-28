@@ -23,9 +23,13 @@ if nargin < 3
   return
 end
 
-% 指定フェーズまでのサブリストに属する候補断面の列だけを残す
-idphase_ = obj.secList_.idphase(obj.secList_.idsublist{idsList});
-isvalid = obj.validSectionFlagCell_{idsList}(:, idphase_ <= idPhase);
+% 検定用の製品を含む表でも、寸法と同じ行のフラグを返す。
+if idPhase == obj.idPhase_
+  rows = obj.currentSectionRowCell_{idsList};
+else
+  [~, rows] = obj.secList_.getDimension(idsList, idPhase);
+end
+isvalid = obj.validSectionFlagCell_{idsList}(:, rows);
 
 return
 end

@@ -77,14 +77,17 @@ classdef SectionListHandler < handle
       obj.listdir = listdir;
     end
     %----------------------------------------------------------------------
-    function obj = registerList(obj, section_list_name, section_type, ...
-        section_type_name, idlist, file_name, idmaterial, cost_factor, ...
-        cost_constant, design_stress_factor, isSN, idphase, type_name, ...
-        material_names)
-      %registerList 断面リストブロックの各行からリストファイルを読み込む
-      %   座屈拘束ブレースは公称断面積表にある耐震製品だけを登録し、
+    function [obj, products] = registerList(obj, section_list_name, ...
+        section_type, section_type_name, idlist, file_name, ...
+        idmaterial, cost_factor, cost_constant, design_stress_factor, ...
+        isSN, idphase, type_name, material_names)
+      %registerList - 断面リストの候補と照合用の製品表を読み込む
+      %
+      %   [obj, products] = registerList(obj, ...) は、
+      %   公称断面積表にある耐震製品だけを候補に登録し、
       %   製品記号の末尾の番号が未対応の製品は警告して候補から除く。
       %   入力引数:
+      %     obj               - 断面リストの管理オブジェクト
       %     section_list_name - 断面リスト名 {nlist×1}（一意）
       %     section_type      - 断面種別 [nlist×1]
       %     section_type_name - 鉄骨形状名 {nlist×1}
@@ -94,6 +97,10 @@ classdef SectionListHandler < handle
       %     isSN, idphase, type_name
       %                       - サブリストごとの入力値 [nsublist×1]
       %     material_names - モデルに登録した材料名（省略時は全製品）
+      %
+      %   出力引数:
+      %     obj      - 選定条件を反映した断面リスト
+      %     products - 仮定断面の照合に使う選定対象外の製品表
 
       % 断面リスト単位とサブリスト単位の入力値
       obj.name = section_list_name;
@@ -109,6 +116,7 @@ classdef SectionListHandler < handle
 
       % 候補断面表の作成
       nlist_ = length(section_list_name);
+      products = cell(nlist_, 1);
       obj.list = cell(nlist_,1);
       obj.dimension_array = cell(nlist_,1);
       obj.dimension_value_array = cell(nlist_,1);
@@ -118,6 +126,7 @@ classdef SectionListHandler < handle
         idsubs = find(idlist(:)==i);
         list_subs = cell(numel(idsubs),1);
         nsubs = zeros(numel(idsubs),1);
+        other = cell(numel(idsubs), 1);
         for k = 1:numel(idsubs)
           idsub = idsubs(k);
           file_ = fullfile(obj.listdir, file_name{idsub});
@@ -164,6 +173,12 @@ classdef SectionListHandler < handle
             end
             % 公称断面積表にある耐震製品だけを断面リストに登録する。
             isok = isok & ~isnan(list_sub.Anominal);
+            % 元の表のうち、候補にない製品は入力の照合時だけ使う。
+            if nargout > 1
+              rows = ~isok & ~startsWith(list_sub.label, '%');
+              other{k} = list_sub(rows, :);
+              other{k}.idsublist = repmat(idsub, nnz(rows), 1);
+            end
           end
           list_sub = list_sub(isok,:);
           if isempty(list_sub)
@@ -183,16 +198,7 @@ classdef SectionListHandler < handle
               list_sub.Hnominal = Hnominal;
               list_sub.Bnominal = round(list_sub.B/25)*25;
             case PRM.BRB
-              % BRBの場合
-              n = size(list_sub,1);
-              dimension_ = zeros(n,4);
-              for j=1:n
-                sss = textscan(list_sub.symbol{j}, '%s %f %f %f', ...
-                  'Delimiter',{'-','(',')'});
-                type = PRM.get_id_ubb_type(sss{1});
-                dimension_(j,1:4) = [type sss{2} sss{3} sss{4}];
-              end
-              list_sub.dimension = dimension_;
+              list_sub.dimension = get_brb_dimension(list_sub.symbol);
             case PRM.HSR
               % HSR（円形鋼管）の場合
               % CSVの列構成: label, type, symbol, D, t
@@ -218,6 +224,9 @@ classdef SectionListHandler < handle
           list_subs{k} = list_sub;
           nsubs(k) = size(list_sub,1);
         end
+        if nargout > 1 && obj.section_type(i) == PRM.BRB
+          products{i} = vertcat(other{:});
+        end
         obj.list{i} = vertcat(list_subs{:});
         % repelemはスカラー入力で行を返すため列ベクトルにそろえる
         obj.idsublist{i} = reshape(repelem(idsubs, nsubs), [], 1);
@@ -241,6 +250,29 @@ classdef SectionListHandler < handle
         end
         obj.dimension_value_array{i} = obj.createDimensionValueArray(i);
       end
+      return
+    end
+    %----------------------------------------------------------------------
+    function addBrbProducts(obj, idList, product)
+      %addBrbProducts - CHECKで指定製品を検定するための行を加える
+      %
+      %   addBrbProducts(obj, idList, product) は、元の製品表の行を
+      %   検定用に加える。選定候補の寸法値の集合は変えない。
+      %
+      %   入力引数:
+      %     obj     - 断面リストの管理オブジェクト
+      %     idList  - 断面リスト番号
+      %     product - 検定に使う製品行とサブリスト番号
+      %
+      %   出力引数:
+      %     なし
+
+      obj.idsublist{idList} = [obj.idsublist{idList}; product.idsublist];
+      product.idsublist = [];
+      product.dimension = get_brb_dimension(product.symbol);
+      obj.list{idList} = [obj.list{idList}; product];
+      obj.dimension_array{idList} = obj.list{idList}.dimension;
+
       return
     end
     %----------------------------------------------------------------------
@@ -282,20 +314,61 @@ classdef SectionListHandler < handle
     end
     %----------------------------------------------------------------------
     function [dimension, idsection] = getDimension(obj, idList, idPhase)
-      %getDimension フェーズ内の候補断面の寸法配列を返す
-      %   フェーズ番号が idPhase 以下のサブリストに属する候補断面の
-      %   寸法配列と、各行に対応する候補断面表の行番号を返す。
+      %getDimension - フェーズ内の候補断面の寸法配列を返す
+      %
+      %   [dimension, idsection] = getDimension(obj, idList, idPhase)
+      %   は、指定フェーズまでの候補断面だけを返す。
+      %
+      %   入力引数:
+      %     obj     - 断面リストの管理オブジェクト
+      %     idList  - 断面リスト番号
+      %     idPhase - 対象フェーズ
+      %
+      %   出力引数:
+      %     dimension - 寸法配列
+      %     idsection - 寸法配列に対応する断面表の行番号
+
       dimension = [];
       idsection = zeros(0,1);
       if isempty(obj.dimension_array{idList})
         return
       end
-      is_phase = obj.idphase(obj.idsublist{idList}) <= idPhase;
+      ids = obj.idsublist{idList};
+      is_phase = obj.idphase(ids) <= idPhase;
+      if obj.section_type(idList) == PRM.BRB
+        % CHECKで加えた製品を他の符号や保存解の候補にしない。
+        p = obj.list{idList};
+        type = reshape(obj.type_name(ids), [], 1);
+        is_phase = is_phase & ~isnan(p.Anominal) & (cellfun(@isempty, ...
+          type) | strcmp(p.type, type));
+      end
       dimension = obj.dimension_array{idList}(is_phase, :);
       idsection = find(is_phase);
       return
     end
   end
+end
+
+function dimension = get_brb_dimension(symbol)
+%get_brb_dimension - 製品記号から座屈拘束ブレースの寸法列を作る
+%
+%   dimension = get_brb_dimension(symbol) は、選定用と検定用の
+%   製品を同じ列構成にする。
+%
+%   入力引数:
+%     symbol - 製品記号のセル配列
+%
+%   出力引数:
+%     dimension - 製品種別ID、系列番号、サブ番号、末尾の番号
+
+dimension = zeros(numel(symbol), 4);
+for j = 1:numel(symbol)
+  sss = textscan(symbol{j}, '%s %f %f %f', 'Delimiter', {'-','(',')'});
+  type = PRM.get_id_ubb_type(sss{1});
+  dimension(j, :) = [type sss{2} sss{3} sss{4}];
+end
+
+return
 end
 
 function [area, numbers] = get_ubb_nominal_area(symbol)
