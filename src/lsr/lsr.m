@@ -280,7 +280,7 @@ for iter = start_iter+1:max_iter+1
       % 細長比・幅厚比の修正
       if consider_slenderness_ratio && ~options.do_limit_slr_section
         xlist_slr = restore_girder_slratio(xvar, member, matF, ...
-          restoration, secmgr, options);
+          restoration.lmwfs, secmgr, options);
       else
         xlist_slr = xvar;
       end

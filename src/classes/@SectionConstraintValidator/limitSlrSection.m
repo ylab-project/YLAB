@@ -6,11 +6,11 @@ function limitSlrSection(obj, member, nominal, lm, secmgr, options)
 %
 %   入力引数:
 %     obj     - SectionConstraintValidatorインスタンス
-%     lm      - 部材長 [nme×1] (mm)
 %     member  - 部材情報構造体
 %     nominal - 名目部材情報構造体
-%     options - オプション構造体
+%     lm      - 部材長 [nme×1] (mm)
 %     secmgr  - SectionManagerインスタンス
+%     options - オプション構造体
 %
 %   出力引数:
 %     なし（SectionStandardAccessor の有効断面フラグを更新する）
@@ -21,26 +21,20 @@ function limitSlrSection(obj, member, nominal, lm, secmgr, options)
 % 定数
 idphase = 999;
 nsec = length(obj.idsec2stype);
-nme = height(member.property);
-nmwfs = nnz(member.property.section_type == PRM.WFS);
 nlist_ = obj.nlist;
 scallop = options.girder_scallop_size;
 
 % 計算の準備
 idsec2slist_ = obj.idsec2slist;
 idsec2stype_ = obj.idsec2stype;
-idme2sec = member.property.idsec;
 
 % 部材関連のデータ準備
-idmg2m = member.girder.idme;
-idmwfs2m = member.girder.idme(member.girder.section_type == PRM.WFS);
-idm2mwfs = zeros(1, nme);
-idm2mwfs(member.property.section_type == PRM.WFS) = 1:nmwfs;
+is_wfs = member.girder.section_type == PRM.WFS;
+idmwfs2s = member.property.idsec(member.girder.idme(is_wfs));
 slr = genslr(member.girder);
 idmeg = nominal.girder.idmeg;
 lgmn = calc_nominal_girder_length(idmeg, lm(member.girder.idme));
-lm_nominal(idmg2m) = lgmn;
-lmwfs = lm_nominal(idmwfs2m);
+lmwfs = lgmn(is_wfs);
 slist_type = obj.secList_.section_type;
 
 % 断面リストごとに保有耐力横補剛を満たすH断面だけに限定
@@ -52,11 +46,11 @@ for idsList = 1:nlist_
   if slist_type(idsList) ~= PRM.WFS
     continue
   end
-  
+
   % リストの抽出
   sdimlist = secmgr.getDimension(idsList, idphase);
   n = size(sdimlist, 1);
-  
+
   % リストの断面性能計算
   sproplist = calc_secprop(sdimlist, PRM.WFS, scallop);
   Alist = sproplist.A;
@@ -64,35 +58,31 @@ for idsList = 1:nlist_
   Zylist = sproplist.Zy;
   Zpylist = sproplist.Zpy;
   Flist = secmgr.getIdSecList2F(idsList);
-  
+
   % 制限適用中は全フェーズの有効性フラグを参照
   isvalid = flags{idsList};
-  
+
   % OKか判定
   isec_targets = find( ...
     idsec2slist_' == idsList & idsec2stype_' == PRM.WFS);
-  
+
   for isec = isec_targets
-    imtargets = find(idme2sec' == isec);
-    nmtargets = length(imtargets);
     isvalid_ = true(1, n);
-    
-    for i = 1:nmtargets
-      im = imtargets(i);
-      imwfs = idm2mwfs(im);
-      lmi = lmwfs(imwfs) * ones(n, 1);
-      slri.istarget = repmat(slr.istarget(imwfs, :), n, 1);
-      slri.lb = repmat(slr.lb(imwfs, :), n, 1);
-      slri.lbmax = repmat(slr.lbmax(imwfs), n, 1);
+
+    for iwfs = find(idmwfs2s == isec)'
+      lmi = lmwfs(iwfs) * ones(n, 1);
+      slri.istarget = repmat(slr.istarget(iwfs, :), n, 1);
+      slri.lb = repmat(slr.lb(iwfs, :), n, 1);
+      slri.lbmax = repmat(slr.lbmax(iwfs), n, 1);
 
       conslr_ = calc_girder_stiffening(sdimlist, Alist, ...
         Izlist, Zylist, Zpylist, lmi, Flist, slri, options);
       isvalid_ = isvalid_ & (conslr_ <= 0)';
     end
-    
+
     isvalid(isec, :) = isvalid(isec, :) & isvalid_;
   end
-  
+
   % 条件を満たさないH形断面の除外
   flags{idsList} = isvalid;
 

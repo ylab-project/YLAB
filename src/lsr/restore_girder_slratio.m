@@ -1,16 +1,16 @@
-function xlist = restore_girder_slratio(xlist0, member, matF, ...
-  restoration, secmgr, options)
+function xlist = restore_girder_slratio(xlist0, member, matF, lmwfs, ...
+  secmgr, options)
 %restore_girder_slratio - 横補剛制約を満たす梁断面候補を生成
 %
-%   xlist = restore_girder_slratio(xlist0, member, matF, ...
-%     restoration, secmgr, options) は、各候補の横補剛制約を
-%   満たす最寄りの梁断面を選び、復元後の設計変数候補を返す。
+%   xlist = restore_girder_slratio(xlist0, member, matF, lmwfs, ...
+%     secmgr, options) は、各候補の横補剛制約を満たす最寄りの梁断面を
+%   選び、復元後の設計変数候補を返す。
 %
 %   入力引数:
 %     xlist0 - 復元前の設計変数候補 [候補数×設計変数数]
 %     member - 部材情報構造体
 %     matF - 材料リストの基準強度 (N/mm2)
-%     restoration - 横補剛制約の復元用データ
+%     lmwfs - H形鋼梁の名目梁長 [nmwfs×1] (mm)
 %     secmgr - SectionManagerインスタンス
 %     options - 解析オプション
 %
@@ -20,9 +20,9 @@ function xlist = restore_girder_slratio(xlist0, member, matF, ...
 % 計算の準備
 [nlist0, nx] = size(xlist0);
 xcell = cell(nlist0,1);
-mstype = member.property.section_type;
-idm2s = member.property.idsec;
-member_girder = member.girder;
+is_wfs = member.girder.section_type == PRM.WFS;
+idmwfs2s = member.property.idsec(member.girder.idme(is_wfs));
+slr = genslr(member.girder);
 
 % 細長比（保有耐力横補剛）の確保
 if (nlist0==1)
@@ -32,13 +32,13 @@ else
 end
 if do_parallel
   parfor id=1:nlist0
-    xcell{id} = restore_individual(xlist0(id,:), member_girder, ...
-      mstype, idm2s, matF, restoration, secmgr, options);
+    xcell{id} = restore_individual(xlist0(id,:), idmwfs2s, lmwfs, ...
+      slr, matF, secmgr, options);
   end
 else
   for id=1:nlist0
-    xcell{id} = restore_individual(xlist0(id,:), member_girder, ...
-      mstype, idm2s, matF, restoration, secmgr, options);
+    xcell{id} = restore_individual(xlist0(id,:), idmwfs2s, lmwfs, ...
+      slr, matF, secmgr, options);
   end
 end
 
@@ -57,34 +57,25 @@ return
 end
 
 %--------------------------------------------------------------------------
-function xlist = restore_individual(xvar, member_girder, mstype, ...
-  idm2s, matF, restoration, secmgr, options)
+function xlist = restore_individual(xvar, idmwfs2s, lmg, slr, matF, ...
+  secmgr, options)
 %restore_individual - 1候補の横補剛制約を満たす梁断面を復元
 %
-%   xlist = restore_individual(xvar, member_girder, mstype, ...
-%     idm2s, matF, restoration, secmgr, options) は、横補剛制約に違反する
-%   代表断面を、その代表断面が選べる候補断面のうち最寄りの許容断面へ
-%   置き換える。
+%   xlist = restore_individual(xvar, idmwfs2s, lmg, slr, matF, ...
+%     secmgr, options) は、横補剛制約に違反する代表断面を、その代表断面
+%   が選べる候補断面のうち最寄りの許容断面へ置き換える。
 %
 %   入力引数:
 %     xvar - 復元前の設計変数 [1×設計変数数]
-%     member_girder - 梁部材情報構造体
-%     mstype - 部材ごとの断面種別
-%     idm2s - 全体部材から断面への対応
+%     idmwfs2s - H形鋼梁の各部材に対応する断面番号 [nmwfs×1]
+%     lmg - H形鋼梁の各部材に対応する名目梁の長さ [nmwfs×1] (mm)
+%     slr - 左右端の検定対象と補剛間隔
 %     matF - 材料リストの基準強度 (N/mm2)
-%     restoration - 横補剛制約の復元用データ
 %     secmgr - SectionManagerインスタンス
 %     options - 解析オプション
 %
 %   出力引数:
 %     xlist - 復元後の設計変数候補 [0または1×設計変数数]
-
-% 共通配列(ID変換)
-idmwfs2m = member_girder.idme(member_girder.section_type==PRM.WFS);
-nme = length(idm2s);
-nmwfs = length(idmwfs2m);
-idm2mwfs = zeros(1,nme);
-idm2mwfs(mstype==PRM.WFS) = 1:nmwfs;
 
 % 共通配列
 scallop = options.girder_scallop_size;
@@ -96,47 +87,25 @@ xlist = [];
 
 % 断面計算
 secdim = secmgr.findNearestSection(xvar, options);
-msdim = secdim(idm2s,1:4);
 % 横補剛を検討するH形鋼梁の断面性能を部材順に求める。
-ids = idm2s(idmwfs2m);
-sprop = calc_secprop(secdim(ids, :), PRM.WFS, scallop);
+msdimg = secdim(idmwfs2s,:);
+sprop = calc_secprop(msdimg, PRM.WFS, scallop);
 
 % 材料定数
 Fs = secmgr.extractSectionMaterialF(secdim, matF);
-F = Fs(idm2s);
-
-% 梁部材の諸元
-Ag = sprop.A;
-Izg = sprop.Iz;
-Zyg = sprop.Zy;
-Zpyg = sprop.Zpy;
-Fg = F(idmwfs2m);
+Fg = Fs(idmwfs2s);
 
 % 細長比制約の計算
-lmg = restoration.lmwfs;
-slr = restoration.slr;
-msdimg = msdim(mstype==PRM.WFS,:);
-conslr = calc_girder_stiffening(msdimg, Ag, Izg, Zyg, Zpyg, ...
-  lmg, Fg, slr, options);
+conslr = calc_girder_stiffening(msdimg, sprop.A, sprop.Iz, sprop.Zy, ...
+  sprop.Zpy, lmg, Fg, slr, options);
 if all(conslr <= 0)
   return
 end
 
-% 復元操作が必要な断面のチェック
-nwfs = length(conslr);
-imtarget = 1:nwfs; imtarget = imtarget(conslr>0);
-istarget = unique(idm2s(idmwfs2m(imtarget)));
-nstarget = length(istarget);
-
-% 細長比に関する復元操作
-slr_target = slr.istarget;
-slr_lb = slr.lb;
-slr_lbmax = slr.lbmax;
+% 制約に違反する断面ごとの復元操作
 secdim_res = secdim;
-immm = 1:nme;
-for i=1:nstarget
+for isg = unique(idmwfs2s(conslr>0))'
   % 該当断面
-  isg = istarget(i);
   sdim_ = secdim(isg,1:4);
 
   % 該当断面の代表断面が選べる候補断面の断面性能計算
@@ -152,21 +121,17 @@ for i=1:nstarget
   Zpylist = sproplist.Zpy;
 
   % 該当部材ごとの許容性確認
-  ims = immm(idm2s==isg & mstype==PRM.WFS);
-  isok = false(n,length(ims));
-  for j=1:length(ims)
-    im = ims(j);
-    iwfs = idm2mwfs(im);
+  isok = true(n,1);
+  for iwfs = find(idmwfs2s==isg)'
     lmi = lmg(iwfs)*ones(n,1);
     Fi = Fg(iwfs)*ones(n,1);
-    slri.istarget = repmat(slr_target(iwfs,:),n,1);
-    slri.lb = repmat(slr_lb(iwfs,:),n,1);
-    slri.lbmax = repmat(slr_lbmax(iwfs,:),n,1);
+    slri.istarget = repmat(slr.istarget(iwfs,:),n,1);
+    slri.lb = repmat(slr.lb(iwfs,:),n,1);
+    slri.lbmax = repmat(slr.lbmax(iwfs),n,1);
     conslr_ = calc_girder_stiffening(sdimlist, Alist, Izlist, ...
       Zylist, Zpylist, lmi, Fi, slri, options);
-    isok(:,j) = conslr_ <= 0;
+    isok = isok & conslr_ <= 0;
   end
-  isok = all(isok,2);
   sdimlist_ = sdimlist(isok,:);
   % 許容断面がない代表断面は現在断面を維持する
   if isempty(sdimlist_)

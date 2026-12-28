@@ -39,8 +39,6 @@ idm2n = [com.member.property.idnode1 ...      % 部材→節点番号 [nme×2]
   com.member.property.idnode2];
 idmg2m = com.member.girder.idme;              % 梁→部材番号
 idmc2m = com.member.column.idme;              % 柱→部材番号
-idmwfs2m = com.member.girder.idme(...         % H形梁→部材番号
-  com.member.girder.section_type==PRM.WFS);
 idm2s = com.member.property.idsec;            % 部材→断面番号
 idmc2st = com.member.column.idstory;          % 柱→層番号
 
@@ -54,15 +52,11 @@ idsecHgap = com.Hgap.idsec;                   % 梁せい差評価用断面番�
 lcdir = com.loadcase.dir;                     % 荷重ケースの方向
 mtype = com.member.property.type;             % 部材タイプ
 mstype = com.member.property.section_type;    % 部材断面タイプ
-idme2stype = com.member.property.section_type; % 部材→断面タイプ
 M0 = com.M0;                                   % 付加曲げモーメント
 secmgr = com.secmgr;                          % 断面管理オブジェクト
 nominal = com.nominal;                         % 名目部材データ
 idmg2mng = com.member.girder.idnominal;       % 梁→名目梁番号
 idmc2mnc = com.member.column.idnominal;       % 柱→名目柱番号
-
-% 細長比計算用データ
-slr = genslr(com.member.girder);
 
 % オプション設定と変数ベクトル化
 coptions = options.coptions;                  % 制約オプション
@@ -88,24 +82,15 @@ lm_weight = lmem.weight;
 
 % 解析結果から断面諸元を取得
 A = msprop.A;                                 % 断面積
-Zy = msprop.Zy;                              % 弾性断面係数（Y軸）
 Zpy = msprop.Zpy;                            % 塑性断面係数（Y軸）
 Em = msprop.E;                               % ヤング率
 Fm = msprop.F;                               % 基準強度
-
-% H形梁の断面諸元を取得
-Ag = A(idmwfs2m);                            % 断面積
-Izg = Iz(idmwfs2m);                          % 断面二次モーメント（Z軸）
-Zyg = Zy(idmwfs2m);                          % 弾性断面係数（Y軸）
-Zpyg = Zpy(idmwfs2m);                        % 塑性断面係数（Y軸）
-Fg = Fm(idmwfs2m);                           % 基準強度
 
 % 梁たわみ計算用のモーメント
 M0sw = M0+sw.M0;                             % 付加曲げ＋自重モーメント
 
 % H形鋼の断面寸法（H×B×tw×tf×r）
 msdim = secdim(idm2s,1:5);
-msdimwfs = msdim(idme2stype==PRM.WFS,:);
 
 % 柱座屈長さはX・Y両構面で梁の鉛直面内の結合状態を使う。
 mejoint = PRM.FIX*ones(nme,2);
@@ -254,9 +239,12 @@ end
 
 %% 細長比（保有耐力横補剛）制約
 if coptions.consider_slenderness_ratio
+  % H形梁→部材番号
+  idmwfs2m = idmg2m(com.member.girder.section_type==PRM.WFS);
   lmwfs = lnm(idmwfs2m);
-  [conslr, slratio] = calc_girder_stiffening(msdimwfs, ...
-    Ag, Izg, Zyg, Zpyg, lmwfs, Fg, slr, options);
+  [conslr, slratio] = calc_girder_stiffening(msdim(idmwfs2m,:), ...
+    A(idmwfs2m), Iz(idmwfs2m), msprop.Zy(idmwfs2m), Zpy(idmwfs2m), ...
+    lmwfs, Fm(idmwfs2m), genslr(com.member.girder), options);
 else
   lmwfs = [];
   conslr = [];
@@ -380,13 +368,10 @@ end
 
 %% 出力引数に応じた結果の設定
 if nargout >= 3
-  restoration.slratio = slratio;
-  restoration.C = C;
   restoration.vix = vix;
   restoration.viy = viy;
   restoration.lmwfs = lmwfs;
   restoration.lmbrb = lmem.buckling(is_brb);
-  restoration.slr = slr;
 
   result.secdim = secdim;
   result.cxl = cxl;
@@ -409,7 +394,6 @@ result.bnij = stress_result.bnij;
 result.form = congdef;
 result.wid_thick = conwtg;
 result.wid_c = conwtc;
-result.fr = conslr;
 result.deflect = condrift;
 result.concgsr = concgsr;
 result.rps = cgsr;
@@ -508,7 +492,6 @@ result.node = node;
 result.floor = floor;
 result.story = story;
 result.slratio = slratio;
-result.conslr = conslr;
 result.jbsratio = jbsratio;
 result.idjbs = idjbs;
 result.cxl = cxl;

@@ -7,7 +7,7 @@ function stgcell = write_cell_girder_stiffening(com, result)
 %
 %   入力引数:
 %     com    - 共通オブジェクト
-%     result - 解析結果構造体 (slratio, conslr 等)
+%     result - 解析結果構造体 (slratio 等)
 %
 %   出力引数:
 %     stgcell - 構造体（head, body フィールド）
@@ -23,7 +23,6 @@ girder = com.member.girder;
 nominal_girder = com.nominal.girder;
 secg = com.section.girder;
 slratio = result.slratio;
-conslr = result.conslr;
 
 % --- ヘッダー ---
 head = cell(4,1);
@@ -72,7 +71,7 @@ return
   %
   %   入力引数:
   %     なし（外側スコープの irow, ig, ing, iwfs, seg, coord1, coord2,
-  %     girder, secg, slratio, conslr, nominal_girder を参照）
+  %     girder, secg, slratio, nominal_girder を参照）
   %
   %   出力引数:
   %     なし（外側の body を更新）
@@ -135,7 +134,7 @@ return
       lbreq2_str = [lbreq2_str '*'];
     end
     body{irow,18} = lbreq2_str;
-    if conslr(iwfs)<=0
+    if slratio.isOk(iwfs)
       judgement = 'OK';
     else
       judgement = 'NG';
