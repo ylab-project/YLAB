@@ -354,7 +354,12 @@ end
 %% 鉛直ブレース検定比一覧
 [asrbhead, asrbbody] = write_cell_allowable_stress_ratio_brace(...
   com, result);
-write_table(fout, '鉛直ブレース検定比一覧', asrbhead, asrbbody, true);
+if ~isempty(asrbbody)
+  % 見出し1行目の「N」は左下りと右下りで共有する。
+  fprintf(fout, '\n\nname=鉛直ブレース検定比一覧\n');
+  write_csv_from_cell(fout, {'符号','N'}, [], false);
+  write_csv_from_cell(fout, asrbhead, asrbbody, true, true);
+end
 
 %% S梁断面算定表
 scgbody = write_cell_section_calculation_girder(com, result, options);
