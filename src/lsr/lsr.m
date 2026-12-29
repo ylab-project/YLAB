@@ -127,7 +127,7 @@ is_output_best_point = true;
 
 % --- ペナルティ関数評価 ---
 penalty_method = options.penalty_method;
-pffun = @(f,c) calc_penalty(f,c,muvec,tau,penalty_method,ppp);
+pffun = refresh_pffun(muvec);
 [pfval, vio] = pffun(fval, cvec);
 % 比較基準になる前回点の初期値（入れ子関数と共有する）
 xold = xvar;
@@ -586,18 +586,22 @@ return
     return
   end
 %--------------------------------------------------------------------------
-  function refresh_pffun
-  %refresh_pffun - 現在のペナルティ係数で評価関数を作り直す
+  function pffun = refresh_pffun(muvec)
+  %refresh_pffun - 現在のペナルティ係数で評価関数を作る
   %
-  %   refresh_pffun() は、係数 muvec を変えた直後に呼び、以後の候補
-  %   評価と比較基準の再評価が同じ係数を使うようにする。
+  %   pffun = refresh_pffun(muvec) は、初期化時と係数更新時に呼び、
+  %   候補の評価と比較基準の再評価に同じ係数を使う。
   %
   %   入力引数:
-  %     なし（外側の muvec・tau・penalty_method・ppp を参照）
+  %     muvec - 現在の制約ごとのペナルティ係数 [nc×1]
   %
   %   出力引数:
-  %     なし（外側の pffun を更新）
+  %     pffun - 係数を固定したペナルティ関数
 
+    % 最大値方式では候補ごとに全係数を調べず、更新時に一度だけ求める。
+    if do_lsfr && penalty_method == PRM.PENALTY_MAXIMUM
+      muvec = max(muvec);
+    end
     pffun = @(f,c) calc_penalty(f,c,muvec,tau,penalty_method,ppp);
 
     return
@@ -865,7 +869,7 @@ return
       % 前の反復の採否を確定してから、次の評価用に係数を更新する。
       if processed_iter < max_iter
         muvec = update_muvec(muvec, r, vio);
-        refresh_pffun();
+        pffun = refresh_pffun(muvec);
       end
     end
 
