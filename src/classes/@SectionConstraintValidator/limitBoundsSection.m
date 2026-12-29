@@ -41,17 +41,20 @@ for iv = reshape(find(isbounded), 1, [])
   is_list = obj.isVarofSlist(iv, :) & list_type == vdim(irow(iv), 2);
   for idsList = find(is_list)
     % 全フェーズの候補断面について、対象変数に対応する値を調べる。
+    [dimension, rows] = obj.secList_.getDimension(idsList, idphase);
+    if isempty(rows)
+      continue
+    end
     if idim > 0
-      dimension = obj.secList_.getDimension(idsList, idphase);
       value = dimension(:, idim);
     else
-      value = obj.secList_.list{idsList}.Anominal;
+      value = obj.secList_.list{idsList}.Anominal(rows);
     end
 
     % 指定のない側はNaNで、比較が偽になるので制限しない。
     isout = value < obj.inputLb_(iv) | value > obj.inputUb_(iv);
     is_target = any(idsec2var == iv, 2) & idsec2slist == idsList;
-    flags{idsList}(is_target, :) = flags{idsList}(is_target, :) & ~isout';
+    flags{idsList}(is_target, rows(isout)) = false;
   end
 end
 obj.standardAccessor_.validSectionFlagCell = flags;

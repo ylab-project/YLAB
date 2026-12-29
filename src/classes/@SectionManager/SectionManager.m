@@ -2118,26 +2118,25 @@ classdef SectionManager < handle
       return
     end
 
-    function [stvals, stnum] = getStandardValues(secmgr)
-      %getStandardValues - 全断面リストの規格値セットを取得
-      %   [stvals, stnum] = getStandardValues(secmgr) は、
-      %   GA最適化で使用する全断面の規格値を統合して返します。
+    function stvals = getStandardValues(secmgr, xvar, isvar)
+      %getStandardValues - 変数別に有効な規格値を取得する
       %
-      %   出力引数:
-      %     stvals - 規格値配列 [nxvar×max(stnum)] NaN埋め
-      %     stnum - 各変数の規格値数 [nxvar×1]
-      %
-      %   例:
-      %     [vals, nums] = secmgr.getStandardValues();
-      %
-      %   参考:
-      %     SectionStandardAccessor.getStandardValues
+      %   stvals = getStandardValues(secmgr, xvar, isvar) は、
+      %   有効断面と固定材料に対応する候補だけを返す。
       %
       %   入力引数:
       %     secmgr - 断面管理オブジェクト
+      %     xvar, isvar - 初期値と探索対象の論理配列
+      %
+      %   出力引数:
+      %     stvals - 変数番号順のセル配列
+      %
+      %   例:
+      %     values = secmgr.getStandardValues(xvar, isvar);
 
-      % StandardAccessorに委譲
-      [stvals, stnum] = secmgr.standardAccessor.getStandardValues();
+      stvals = secmgr.standardAccessor.getStandardValues(xvar, isvar);
+
+      return
     end
 
     function record = getListRecord(secmgr, secdim)

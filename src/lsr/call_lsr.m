@@ -109,6 +109,7 @@ if strcmp(options.algorithm, 'LSFR') && exist('resume', 'var') ...
   trial_exitflag(1:n) = resume.trial_exitflag(1:n);
 end
 for idtrial = iter_set
+  options.idtrial = idtrial;
   rng(idtrial);
   % 同一試行のLSFRフェーズ間で開始時のRC梁種別を引き継ぐ。
   initial = [];
@@ -136,7 +137,7 @@ for idtrial = iter_set
   end
   trial_timer = tic;
   for idphase = phase(start_idphase:end)
-    options = set_optimization_phase(com, options, idtrial, idphase);
+    options = set_optimization_phase(com, options, idphase);
     % 再開で読み込んだ履歴は再開した試行の開始フェーズだけで使い、
     % 以降のフェーズは前のフェーズの採用値から新しく探索する。
     if idphase ~= start_idphase

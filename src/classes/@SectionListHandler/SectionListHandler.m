@@ -271,16 +271,26 @@ classdef SectionListHandler < handle
       product.idsublist = [];
       product.dimension = get_brb_dimension(product.symbol);
       obj.list{idList} = [obj.list{idList}; product];
-      obj.dimension_array{idList} = obj.list{idList}.dimension;
 
       return
     end
     %----------------------------------------------------------------------
     function values = createDimensionValueArray(obj, idList)
-      %createDimensionValueArray フェーズ別に寸法値の集合を作る
-      %   フェーズ番号は候補断面が属するサブリストの値を使う。
+      %createDimensionValueArray - フェーズ別に候補寸法の集合を作る
+      %
+      %   values = createDimensionValueArray(obj, idList) は、所属する
+      %   サブリストのフェーズ番号に従って選定候補の寸法を集める。
+      %
+      %   入力引数:
+      %     obj - 断面リストの管理オブジェクト
+      %     idList - 断面リスト番号
+      %
+      %   出力引数:
+      %     values - フェーズ番号と寸法列ごとの候補値
+
       secdim = obj.dimension_array{idList};
-      idphase_ = obj.idphase(obj.idsublist{idList});
+      ids = obj.idsublist{idList}(1:size(secdim, 1));
+      idphase_ = obj.idphase(ids);
       phase = unique(idphase_);
       values.phase = phase;
       values.column = cell(numel(phase), size(secdim, 2));
@@ -290,6 +300,7 @@ classdef SectionListHandler < handle
           values.column{i, j} = unique(secdim(is_phase, j))';
         end
       end
+
       return
     end
     %----------------------------------------------------------------------
@@ -333,17 +344,13 @@ classdef SectionListHandler < handle
       if isempty(obj.dimension_array{idList})
         return
       end
-      ids = obj.idsublist{idList};
+      % 検定用に末尾へ加えた製品は、候補の寸法配列には含まれない。
+      dimension = obj.dimension_array{idList};
+      ids = obj.idsublist{idList}(1:size(dimension, 1));
       is_phase = obj.idphase(ids) <= idPhase;
-      if obj.section_type(idList) == PRM.BRB
-        % CHECKで加えた製品を他の符号や保存解の候補にしない。
-        p = obj.list{idList};
-        type = reshape(obj.type_name(ids), [], 1);
-        is_phase = is_phase & ~isnan(p.Anominal) & (cellfun(@isempty, ...
-          type) | strcmp(p.type, type));
-      end
-      dimension = obj.dimension_array{idList}(is_phase, :);
+      dimension = dimension(is_phase, :);
       idsection = find(is_phase);
+
       return
     end
   end

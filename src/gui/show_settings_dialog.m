@@ -20,6 +20,7 @@ if nargin < 2
 end
 mod_options = options;
 defaults = options;
+ga_names = PRM.GA_OPTION_NAMES;
 limit_names = PRM.ALL_OPT_LIMIT_NAMES;
 limits = struct;
 info = [];
@@ -105,6 +106,7 @@ on_exemode_changed(h_gen.dd_exemode, []);
 h_hist.edt_matfile.ValueChangedFcn = @(s,e) analyze_matfile_ui(s.Value);
 h_hist.btn_browse.ButtonPushedFcn = @on_matfile_browse;
 h_hist.btn_plot.ButtonPushedFcn = @on_history_plot;
+h_hist.btn_export.ButtonPushedFcn = @on_export_interim;
 
 if ~isempty(options.matfile)
   analyze_matfile_ui(options.matfile);
@@ -161,10 +163,25 @@ return
     h_hist.btn_browse.Enable = ~is_copy;
     h_lim.sef_maxphase.Enable = opt;
     h_lim.sef_maxiter.Enable = opt;
-    h_lim.sef_maxtime.Enable = opt && strcmp(h_gen.dd_algorithm.Value, ...
-      'LSFR');
+    h_lim.sef_maxtime.Enable = opt && ...
+      (ga || strcmp(h_gen.dd_algorithm.Value, 'LSFR'));
+    if ga
+      h_lim.lbl_maxiter.Text = '最大世代数（各フェーズ）';
+    else
+      h_lim.lbl_maxiter.Text = '最大反復数（各フェーズ）';
+    end
+    for k = 1:numel(ga_names)
+      h_lim.(['sef_' ga_names{k}]).Enable = opt && ga;
+    end
     valid = ~isempty(info) && info.isValid;
-    resume_on = opt && ~ga && valid;
+    resume_on = opt && ~ga && valid && ~strcmp(info.algorithm, 'GA');
+    h_hist.btn_export.Enable = opt && ga && valid && ...
+      strcmp(info.algorithm, 'GA') && any(isfinite(iter));
+    if ga
+      h_hist.lbl_iter.Text = '世代';
+    else
+      h_hist.lbl_iter.Text = '反復';
+    end
     h_hist.dd_res_trial.Enable = resume_on;
     h_hist.dd_res_phase.Enable = resume_on;
     h_hist.sef_res_iter.Enable = resume_on;
@@ -355,7 +372,16 @@ return
     [info, iter] = analyze_history(filepath);
     h_hist.lbl_info.Text = info.message;
 
-    if info.isValid
+    if info.isValid && strcmp(info.algorithm, 'GA')
+      h_hist.lbl_info.FontColor = [0 0.6 0];
+      h_hist.dd_res_phase.Items = {'-'};
+      if any(isfinite(iter))
+        h_hist.dd_res_trial.Items = {sprintf('GA 試行%d', info.n_trial)};
+      else
+        h_hist.dd_res_trial.Items = {'-'};
+      end
+      h_hist.sef_res_iter.Value = max(0, info.last_iter);
+    elseif info.isValid
       h_hist.lbl_info.FontColor = [0 0.6 0];
 
       ids = find(any(isfinite(iter), 2));
@@ -437,6 +463,39 @@ return
   %     なし
 
     h_hist.sef_res_iter.Value = new_iter;
+
+    return
+  end
+
+  function on_export_interim(~, ~)
+  %on_export_interim - 保存集団の再評価と途中解の出力を指定する
+  %
+  %   on_export_interim(source, event) は、利用者が新しいCSVの
+  %   出力先を選んだ場合だけ計算画面を閉じる。
+  %
+  %   入力引数:
+  %     source, event - 未使用のUIイベント
+  %
+  %   出力引数:
+  %     なし（計算条件と出力先を更新）
+
+    if ~update_options()
+      return
+    end
+    [folder, name] = fileparts(mod_options.matfile);
+    [file, path] = uiputfile('*.csv', '途中解を出力', ...
+      fullfile(folder, [name '_interim.csv']));
+    if isequal(file, 0)
+      return
+    end
+    if isfile(fullfile(path, file))
+      uialert(fig, '新しいCSV名を指定してください。', '途中解を出力');
+      return
+    end
+    mod_options.outputfile = fullfile(path, file);
+    mod_options.do_export_interim = true;
+    action = 'continue';
+    delete(fig);
 
     return
   end

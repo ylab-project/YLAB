@@ -26,6 +26,8 @@ for i = 1:numel(names)
         switch name
           case 'maxtime'
             valid = value > 0;
+          case 'function_tolerance_in_GA'
+            valid = value >= 0;
           case 'maxiter'
             valid = value >= 0 && value == fix(value);
           otherwise

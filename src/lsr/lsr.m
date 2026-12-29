@@ -81,11 +81,9 @@ if freeze_rc
   elseif ~isempty(initial)
     % 旧履歴には種別がない。開始フェーズの断面を復元して一度評価する。
     idphase = options.idphase;
-    options = set_optimization_phase(com, options, options.idtrial, ...
-      first_lsfr);
+    options = set_optimization_phase(com, options, first_lsfr);
     evaluate_point(initial.xvar);
-    options = set_optimization_phase(com, options, options.idtrial, ...
-      idphase);
+    options = set_optimization_phase(com, options, idphase);
   end
 end
 

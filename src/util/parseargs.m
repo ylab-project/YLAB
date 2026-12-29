@@ -18,6 +18,7 @@ function [options, values] = parseargs(options, varargin)
 %       '-nopdf'      - PDF出力を無効化
 %       '-dev'        - 開発者モード（GUI強制）
 %       '-nopreprocess' - 断面リスト事前処理を無効化
+%       '-exportinterim' - GAの履歴から途中解だけを出力する
 %       '-parallel', '-sequential' - 後の指定を優先する
 %       '-alg:<名前>' - 最適化アルゴリズム指定。候補は
 %                       CommonOption.algorithm の mustBeMember を参照
@@ -32,6 +33,8 @@ while i <= n
     values.algorithm = char(extractAfter(varargin{i}, '-alg:'));
   else
     switch varargin{i}
+      case '-exportinterim'
+        options.do_export_interim = true;
       case '-nopdf'
         options.do_writeout_pdf = false;
       case '-pdf'

@@ -435,11 +435,16 @@ classdef PRM
     UIMODE_CUI = 1;           % コマンドラインモード
     UIMODE_GUI = 2;           % GUIモード（設定ダイアログ）
 
-    %% 探索条件の項目名
+    %% 探索条件の項目名とGAの履歴
+    % GA専用の項目は再開時に省略でき、履歴の値を引き継ぐ。
+    GA_OPTION_NAMES = {'population_size_in_GA', ...
+      'max_stall_generations_in_GA', 'function_tolerance_in_GA'};
     % CSVで指定できる上限。時間上限は再開のたびに指定し直す。
-    OPT_LIMIT_NAMES = {'maxiter', 'maxtime'};
+    OPT_LIMIT_NAMES = [{'maxiter', 'maxtime'}, PRM.GA_OPTION_NAMES];
     % 最大フェーズ数は実行時引数と画面でのみ指定する。
     ALL_OPT_LIMIT_NAMES = [{'maxphase'}, PRM.OPT_LIMIT_NAMES];
+    GA_HISTORY_INTERVAL = 10;  % 評価履歴を分ける世代数
+    MAX_NUM_GA_INTERIM_CANDIDATE = 10;  % 1試行の途中解CSVの件数上限
 
     %% exitflag定義
     % 収束（正の値）

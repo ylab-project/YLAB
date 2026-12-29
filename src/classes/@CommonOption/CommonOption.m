@@ -43,6 +43,7 @@ classdef CommonOption
     discretization(1,1) logical = true
     do_writeout_pdf(1,1) logical = false;
     do_parallel(1,1) logical = true;
+    do_export_interim(1,1) logical = false
     % 並列プールのワーカー数（整数または 'N%'）。割合の分母は
     % PコアとEコアを含む有効物理コア数。換算は並列プール起動時
     num_workers = '100%';
@@ -212,10 +213,16 @@ classdef CommonOption
     coptions
 
     % 試行範囲と探索の上限。maxiterのInfは未指定、0は初期解評価。
-    % 時間上限の[]は未指定を表す。
+    % 時間上限とGA専用の3項目は[]で未指定を表す。
     iter_set (1,:) double {mustBePositive} = 1
     maxiter (1,1) double {mustBeNonnegative} = inf
     maxtime double {mustBePositive, mustBeFinite, mustBeReal} = []
+    population_size_in_GA double {mustBePositive, mustBeFinite, ...
+      mustBeInteger} = []
+    max_stall_generations_in_GA double {mustBePositive, ...
+      mustBeFinite, mustBeInteger} = []
+    function_tolerance_in_GA double {mustBeNonnegative, ...
+      mustBeFinite, mustBeReal} = []
     maxphase (1,1) double {mustBeNonnegative} = inf
 
     % 画面出力

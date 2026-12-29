@@ -17,8 +17,7 @@ function [result, com] = write_csv_output(xvar, com, options, secdim)
 
 % 「仮定」の断面は、入力の仮定断面から求めた設計変数で選ぶ。
 secmgr = com.secmgr;
-secdim0 = secmgr.findNearestSection(com.design.variable.value, options);
-secdim0 = apply_initial_brb_sections(secdim0, com, options);
+secdim0 = get_initial_sections(com, options);
 % 保存解を指定しないCHECKで、評価する設計変数が入力の仮定断面から
 % 求めた値と同じ場合は、指定製品を含む仮定断面をそのまま評価する。
 if nargin < 4 || isempty(secdim)

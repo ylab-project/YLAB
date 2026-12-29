@@ -1,5 +1,17 @@
 function throw_msg_impl(severity, cat, id, varargin)
 %throw_msg_impl - エラー/警告の共通処理（内部関数）
+%
+%   throw_msg_impl(severity, cat, id, varargin) は、指定したファイルに
+%   記録してからエラーまたは警告を通知する。分類とIDが空の場合は
+%   記録先を指定する。空のファイル名で前回の指定を解除する。
+%
+%   入力引数:
+%     severity - エラーまたは警告の区分
+%     cat, id - メッセージの分類と識別子
+%     varargin - 文面に埋め込む値、または記録先のファイル名
+%
+%   出力引数:
+%     なし
 
 persistent errfile
 persistent msgtable
@@ -7,6 +19,9 @@ persistent msgtable
 % 初期化処理: catとidが空、かつvararginが文字列の場合
 if isempty(cat) && isempty(id) && ~isempty(varargin) && ischar(varargin{1})
   errfile = varargin{1};
+  if isempty(errfile)
+    return
+  end
   fid = fopen(errfile, 'w');
   if fid ~= -1
     fclose(fid);
@@ -52,6 +67,17 @@ end
 
 function write_to_file(errfile, severity, fullID, msg)
 %write_to_file - ファイルにメッセージを書き出す
+%
+%   write_to_file(errfile, severity, fullID, msg) は、通知を追記する。
+%
+%   入力引数:
+%     errfile - 記録先のファイル名
+%     severity, fullID - 通知区分と分類を含む識別子
+%     msg - 記録する文面
+%
+%   出力引数:
+%     なし
+
 fid = fopen(errfile, 'a');
 if fid ~= -1
   fprintf(fid, '[%s][%s] %s\n', upper(severity), fullID, msg);
@@ -94,6 +120,17 @@ end
 
 function msg = get_message(id, msgtable, argin)
 %get_message - メッセージテーブルからメッセージを取得
+%
+%   msg = get_message(id, msgtable, argin) は、識別子に対応する
+%   文面に指定された引数を埋め込む。
+%
+%   入力引数:
+%     id - メッセージの識別子
+%     msgtable - メッセージの定義表
+%     argin - 文面に埋め込む引数のセル配列
+%
+%   出力引数:
+%     msg - 表示する文面
 
 % 指定されたIDに対応するメッセージを検索
 idx = find(strcmp(msgtable.id, id), 1);

@@ -49,8 +49,16 @@ end
 if isfinite(options.maxphase)
   args(end+1, :) = {'maxphase', options.maxphase};
 end
-if strcmp(options.algorithm, 'LSFR') && ~isempty(options.maxtime)
+if (ga || strcmp(options.algorithm, 'LSFR')) && ~isempty(options.maxtime)
   args(end+1, :) = {'maxtime', options.maxtime};
+end
+if ga
+  for k = 1:numel(PRM.GA_OPTION_NAMES)
+    name = PRM.GA_OPTION_NAMES{k};
+    if ~isempty(options.(name))
+      args(end+1, :) = {name, options.(name)}; %#ok<AGROW>
+    end
+  end
 end
 
 return
