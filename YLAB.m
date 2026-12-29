@@ -35,7 +35,7 @@ function [exitflag, result, com] = YLAB(varargin) %#ok<STOUT>
 %                    0は初期解評価。省略時は局所探索200回、GA既定値
 %     maxtime      - LSFR・GAの1試行（全フェーズ）の秒数
 %                    省略時は無制限
-%     population_size_in_GA - 集団サイズ
+%     population_size_in_GA - 集団サイズ（探索時は2以上）
 %     max_stall_generations_in_GA - 停滞世代数
 %     function_tolerance_in_GA - 収束許容差
 %     iter_set はオプションCSV、入力CSV、試行1の順に優先する。
