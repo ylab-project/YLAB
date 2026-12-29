@@ -46,86 +46,37 @@ lfcolumnx = zeros(nmc,2);
 lfcolumny = zeros(nmc,2);
 proj_all = column_axial_projection(cz_std);
 
-% 柱の梁面長さ
-for ic=1:nmc
-  proj_factor = proj_all(ic);
-  for ij=1:2
-    switch ij
-      case 1
-        % 柱脚側
-        ist = column_idz(ic,1);
-        if ist>nstory
-          % TODO: とりあえず
-          continue
-        end
-        dh = -stdh(ist);
-        for idir = 1:2
-          switch idir
-            case PRM.X
-              idmg = idmc2mf1x(ic,:);
-            case PRM.Y
-              idmg = idmc2mf1y(ic,:);
-          end
-          if any(idmg>0)
-            gldh = zeros(length(idmg),1)+dh;
-            gldh(idmg>0) = gldh(idmg>0) + girder_level(idmg(idmg>0));
-            gldh = gldh(idmg>0);
-          else
-            gldh = 0;
-          end
-          gldh = max(gldh);
-          switch idir
-            case PRM.X
-              lfcolumnx(ic,ij) = gldh * proj_factor;
-            case PRM.Y
-              lfcolumny(ic,ij) = gldh * proj_factor;
-          end
-        end
-      case 2
-        % 柱頭側
-        ist = column_idz(ic,2);
-        if ist>nstory
-          % TODO: とりあえず
-          continue
-        end
-        dh = -stdh(ist);
-        for idir = 1:2
-          switch idir
-            case PRM.X
-              idmg = idmc2mf2x(ic,:);
-            case PRM.Y
-              idmg = idmc2mf2y(ic,:);
-          end
-          if any(idmg>0)
-            gldh = zeros(length(idmg),1)-dh;
-            % idmg>0 を共通フィルタとして使用
-            valid = idmg > 0;
-            % 梁番号から梁断面番号、統一断面番号の順に変換する。
-            ids_valid = idsg2s(idmg2sg(idmg(valid)));
-            H_girder = calc_girder_section_depth(secdim, ...
-              stype(ids_valid), ids_valid);
-            H_proj = calc_girder_vertical_depth_projection( ...
-              H_girder, gcxl(idmg(valid), :));
-            gldh(valid) = gldh(valid) + H_proj - girder_level(idmg(valid));
-            gldh = gldh(valid);
-          else
-            gldh = 0;
-          end
-          gldh = max(gldh);
-          switch idir
-            case PRM.X
-              lfcolumnx(ic,ij) = gldh * proj_factor;
-            case PRM.Y
-              lfcolumny(ic,ij) = gldh * proj_factor;
-          end
-        end
+% 梁ごとに鉛直方向のせいを一度だけ求める。
+idsec = idsg2s(idmg2sg);
+H = calc_girder_section_depth(secdim, stype(idsec), idsec);
+H = calc_girder_vertical_depth_projection(H, gcxl);
+idmg = {idmc2mf1x, idmc2mf1y; idmc2mf2x, idmc2mf2y};
+for ij = 1:2
+  % 最上階より上の節点と接続梁のない端部は0のままにする。
+  rows = find(column_idz(:, ij) <= nstory);
+  dh = stdh(column_idz(rows, ij));
+  for idir = 1:2
+    mg = idmg{ij, idir}(rows, :);
+    ids = find(mg(:) > 0);
+    if isempty(ids)
+      continue
+    end
+    [ic, ~] = ind2sub(size(mg), ids);
+    mg = reshape(mg(ids), [], 1);
+    if ij == 1
+      gldh = -dh(ic) + girder_level(mg);
+    else
+      gldh = dh(ic) + H(mg) - girder_level(mg);
+    end
+    % 同じ柱端に複数の梁が取り付く場合は最大値を柱軸に投影する。
+    gldh = accumarray(ic, max(gldh, 0), [numel(rows) 1], @max, 0);
+    if idir == PRM.X
+      lfcolumnx(rows, ij) = gldh .* proj_all(rows);
+    else
+      lfcolumny(rows, ij) = gldh .* proj_all(rows);
     end
   end
 end
 
-% 負値は0にする
-lfcolumnx(lfcolumnx<0) = 0;
-lfcolumny(lfcolumny<0) = 0;
 return
 end
-

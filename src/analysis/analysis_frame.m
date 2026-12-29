@@ -3,10 +3,10 @@ function [msprop, dvec, dnode, felement, ignored_moment, ...
   rs_analysis0, Mc0, dfn0, state, sw, lf, lr, lmem, lnm, ...
   lbnm, Iy0, Iz0, gphiI, gphiAs, gphiAn, cphiI, cbs, baseline, ...
   node, story, floor, Cng, Cnc, nomgc, Fs, isSNsec, joint_stiff, ...
-  recovery] = analysis_frame(secdim, com, options)
+  recovery] = analysis_frame(secdim, com, options, cxl, cyl, lm)
 %analysis_frame - 骨組のマトリクス解析本体（剛性組立・変位・応力算定）
 %
-%   [msprop, ...] = analysis_frame(secdim, com, options) は、
+%   [msprop, ...] = analysis_frame(secdim, com, options, cxl, cyl, lm) は、
 %   確定済みの断面寸法 secdim と共通オブジェクト com から、部材断面性能・
 %   剛性行列を組み立て、荷重ケースごとの変位解析・部材応力算定・
 %   重ね合わせを行い、
@@ -17,6 +17,9 @@ function [msprop, dvec, dnode, felement, ignored_moment, ...
 %     secdim  - 解析に使用する断面寸法 [nsec x ncol] mm
 %     com     - update_frame_dataで形状を確定した共通データ
 %     options - 計算オプション構造体
+%     cxl     - 局所x軸の方向余弦 [nme×3]
+%     cyl     - 局所y軸の方向余弦 [nme×3]
+%     lm      - 部材長 [nme×1] (mm)
 %
 %   出力引数:
 %     msprop   - 部材断面性能の構造体（A, Iy, Iz, E, F 等）
@@ -45,7 +48,7 @@ function [msprop, dvec, dnode, felement, ignored_moment, ...
 %     sw       - 自重情報（sw.ar, sw.f, sw.M0 等の構造体）
 %     lf       - 両端フェイス長（柱X/柱Y/梁） 構造体
 %     lr       - 両端剛域長（柱X/柱Y/柱材軸/梁） 構造体
-%     lmem     - 部材長構造体 struct('geom','stiff','weight') 各 [nme x 1]
+%     lmem     - 部材長構造体 (座屈・重量用) 各 [nme x 1]
 %     lnm      - 通し部材長（通し柱・通し梁ベース） [nme x 1]
 %     lbnm     - 名目部材の横補剛区間長 [nme x 4]
 %     Iy0      - 剛域スケール前の Iy [nme x 1]
@@ -264,8 +267,8 @@ Df_member = Df(idm2scb + 1);
 
 %% 部材の幾何量
 % 座標と階高はupdate_frame_dataで確定済み。
-[cxl, cyl, lm, lf, lr] = update_geometry(secdim, node, story, ...
-  section, member, Df_member, options, idsup2n);
+[lf, lr] = update_geometry(secdim, cxl, lm, story, section, ...
+  member, Df_member, options, idsup2n);
 lrxm = zeros(nme,2);
 lrxm(mtype==PRM.COLUMN,:) = lr.columnx;
 lrxm(mtype==PRM.GIRDER,:) = lr.girder;
@@ -376,9 +379,6 @@ coord_shift = calc_baseline_coord_shift(baseline, com.span);
 %% ブレース座屈長（SS7 3.8.1）
 lm_brace_buckling = calc_brace_buckling_length(com, secdim, options);
 
-%% 剛性計算用部材長（全部材で節点間距離を使用）
-lm_stiff = lm;
-
 %% 柱・梁・ブレースを結合して全部材の荷重計算用部材長を作成
 % ブレース重量はSS7 4.1.9に従い、SS7 3.8.1のブレース長さL
 % を使う
@@ -467,7 +467,7 @@ end
 factor_J = com.member.property.factor_J;
 
 %% ブレース剛性の事前計算（軸剛性には解析節点間距離を使う）
-br_stif = precompute_brace_stiffness(A, cxl, cyl, lm_stiff, ...
+br_stif = precompute_brace_stiffness(A, cxl, cyl, lm, ...
   Em, JJ, Gm, xr, yr, idn2df, idm2n1, idm2n2, mtype, ...
   stype, idm2s, is_tension, factor_J);
 if has_tension_brace
@@ -478,7 +478,7 @@ end
 %% 剛性行列の作成
 hstiff_type = options.girder_horizontal_stiffness_type;
 [ksmat0, k_abs] = stif_sys_matrix(An, Asy, Asz, Iy, Iz, JJ, cxl, cyl, ...
-  lm_stiff, Em, Gm, xr, yr, lrxm, lrym, lrnm, mtype, idn2df, ...
+  lm, Em, Gm, xr, yr, lrxm, lrym, lrnm, mtype, idn2df, ...
   idm2n1, idm2n2, mejoint, ndf, nbw, flag, br_stif, hstiff_type, factor_J);
 % 圧縮ブレースの除去で相殺する項も含めて許容値を決める。
 k_tol = PRM.TOL_DOF_ROUNDOFF * k_abs;
@@ -598,7 +598,7 @@ end
 
 % 応力計算
 [rs, Mc] = calc_member_force(dvec, M0, ar, An, Asy, Asz, Iy, Iz, JJ, ...
-  Em, Gm, lm_stiff, lrxm, lrym, lrnm, flag, cxl, cyl, member_property, ...
+  Em, Gm, lm, lrxm, lrym, lrnm, flag, cxl, cyl, member_property, ...
   node, mejoint, br_stif, hstiff_type);
 
 % 水平力分担・β用に解析基底のケース別応力を保持
@@ -720,8 +720,7 @@ ids = ~ii(idmc2m);
 % buckling はブレース座屈長用（暫定。後日 lnom.buckling に整理）
 lm_buckling = lm;
 lm_buckling(mtype==PRM.BRACE) = lm_brace_buckling;
-lmem = struct('stiff', lm_stiff, 'buckling', lm_buckling, ...
-  'weight', lm_weight);
+lmem = struct('buckling', lm_buckling, 'weight', lm_weight);
 
 return
 

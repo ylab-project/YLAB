@@ -322,38 +322,6 @@ return
 end
 
 %--------------------------------------------------------------------------
-function [fval, cvec, pfval, vio] = compute_individual(xvar, secdim, ...
-  pffun, com, options)
-%compute_individual - 単一の候補断面を評価
-%
-%   [fval, cvec, pfval, vio] = compute_individual(xvar, secdim, ...
-%     pffun, com, options) は、選定済みの断面で架構を更新して解析し、
-%   目的関数値と制約値を求める。
-%
-%   入力引数:
-%     xvar    - 設計変数ベクトル [1×nvar]
-%     secdim  - xvarと対の写像済み断面寸法 [nsec×7]
-%     pffun   - ペナルティ関数ハンドル
-%     com     - 共通構造体
-%     options - オプション構造体
-%
-%   出力引数:
-%     fval   - 目的関数値（スカラー）
-%     cvec   - 制約関数値 [1×numc]
-%     pfval  - ペナルティ付き目的関数値（スカラー）
-%     vio    - 制約違反量 [1×numvio]
-
-com = update_frame_data(secdim, com, options, is_lsfr_phase(options));
-cvec = analysis_constraint(xvar, secdim, com, options);
-fval = objective_lsr(secdim, com.secmgr, com.steel_cost, com.section);
-
-% ペナルティ関数の適用
-[pfval, vio] = pffun(fval, cvec);
-
-return
-end
-
-%--------------------------------------------------------------------------
 function [flist, clist, pflist, vlist] = evaluate_sequential(xlist, ...
   sdlist, evaluation_ids, pffun, com, stream, options)
 %evaluate_sequential - 候補を逐次評価
@@ -390,11 +358,28 @@ vlist = zeros(n, options.numvio);
 
 % 評価のあいだだけ指定の乱数ストリームを使い、終わったら元に戻す。
 prev_stream = RandStream.setGlobalStream(stream);
+do_lsfr = is_lsfr_phase(options);
 for k = 1:n
   stream.Substream = evaluation_ids(k);
-  [flist(k), clist(k, :), pflist(k), vlist(k, :)] = ...
-    compute_individual(xlist(k, :), sdlist(:, :, k), pffun, com, ...
-    options);
+  secdim = sdlist(:, :, k);
+  % 毎回共通の架構から始め、前の候補の断面や補剛条件を引き継がない。
+  data = update_frame_data(secdim, com, options, do_lsfr);
+  node = data.node;
+  % LSFRの同一ブロックでは接続と材軸回転角が固定される。
+  % 傾斜柱の分割節点は高さに応じて平面座標も変わる。
+  if k == 1 || ~do_lsfr || ~isequal(node.z, node0.z) || ...
+      ~isequal(node.x, node0.x) || ~isequal(node.y, node0.y)
+    member = data.member;
+    [cxl, cyl, lm] = update_member_cosine(member.girder, member.column, ...
+      member.brace, member.horizontal_brace, node);
+    node0 = node;
+  end
+  cvec = analysis_constraint(xlist(k, :), secdim, data, options, ...
+    cxl, cyl, lm);
+  clist(k, :) = cvec;
+  flist(k) = objective_lsr(secdim, data.secmgr, data.steel_cost, ...
+    data.section);
+  [pflist(k), vlist(k, :)] = pffun(flist(k), cvec);
 end
 RandStream.setGlobalStream(prev_stream);
 

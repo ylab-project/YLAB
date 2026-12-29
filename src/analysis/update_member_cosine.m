@@ -1,74 +1,46 @@
-function [cxl, cyl] = ...
-  update_member_cosine(member_girder, member_column, ...
-  member_brace, member_horizontal_brace, node)
-%update_member_cosine - 現在の節点座標から部材方向余弦を計算
+function [cxl, cyl, lm] = update_member_cosine(member_girder, ...
+  member_column, member_brace, member_horizontal_brace, node)
+%update_member_cosine - 部材の方向余弦と部材長を求める
 %
-%   [cxl, cyl] = update_member_cosine(...) は、全体部材IDに対応する
-%   [nme×3] の方向余弦配列を返す。
+%   [cxl, cyl, lm] = update_member_cosine(member_girder, ...
+%     member_column, member_brace, member_horizontal_brace, node)
+%   は、節点座標と材軸回転角から全体部材番号順に各軸を求める。
+%
+%   入力引数:
+%     member_girder           - 梁の部材情報
+%     member_column           - 柱の部材情報
+%     member_brace            - 鉛直ブレースの部材情報
+%     member_horizontal_brace - 水平ブレースの部材情報
+%     node                    - 節点座標 (mm)
+%
+%   出力引数:
+%     cxl - 局所x軸の方向余弦 [nme×3]
+%     cyl - 局所y軸の方向余弦 [nme×3]
+%     lm  - 部材長 [nme×1] (mm)
 
-% 共通配列
-x = node.x;
-y = node.y;
-z = node.z;
+% ブレースの材軸回転角は0とする。
+idme = [member_girder.idme; member_column.idme; ...
+  member_brace.idme; member_horizontal_brace.idme];
+idnode1 = [member_girder.idnode1; member_column.idnode1; ...
+  member_brace.idnode1; member_horizontal_brace.idnode1];
+idnode2 = [member_girder.idnode2; member_column.idnode2; ...
+  member_brace.idnode2; member_horizontal_brace.idnode2];
+an = zeros(numel(idme), 1);
+an(member_girder.idme) = deg2rad(member_girder.angle);
+an(member_column.idme) = deg2rad(member_column.angle);
 
-% --- 梁 ---
-% 節点番号
-idnode1 = member_girder.idnode1;
-idnode2 = member_girder.idnode2;
+% 種別ごとの並びと全体部材番号が異なる場合も両端を対応させる。
+js = zeros(numel(idme), 1);
+je = zeros(numel(idme), 1);
+js(idme) = idnode1;
+je(idme) = idnode2;
+[cyl, cxl, lm] = ystar(node.x(js), node.y(js), node.z(js), ...
+  node.x(je), node.y(je), node.z(je), an);
 
-% 断面（強軸）の角度
-angle = member_girder.angle;
-
-% 方向余弦の計算
-an = deg2rad(angle);
-[gcyl, gcxl] = ystar(x(idnode1), y(idnode1), z(idnode1), ...
-  x(idnode2), y(idnode2), z(idnode2), an);
-
-% --- 柱 ---
-% 節点番号
-idnode1 = member_column.idnode1;
-idnode2 = member_column.idnode2;
-
-% 断面（強軸）の角度
-angle = member_column.angle;
-
-% 方向余弦の計算
-an = deg2rad(angle);
-[ccyl, ccxl] = ystar(x(idnode1), y(idnode1), z(idnode1), ...
-  x(idnode2), y(idnode2), z(idnode2), an);
-
-% --- ブレース ---
-% 節点番号
-idnode1 = member_brace.idnode1;
-idnode2 = member_brace.idnode2;
-
-% 方向余弦の計算
-an = zeros(length(idnode1),1);
-[bcyl, bcxl] = ystar(x(idnode1), y(idnode1), z(idnode1), ...
-  x(idnode2), y(idnode2), z(idnode2), an);
-
-% --- 水平ブレース ---
-% 節点番号
-idnode1 = member_horizontal_brace.idnode1;
-idnode2 = member_horizontal_brace.idnode2;
-
-% 方向余弦の計算
-an = zeros(length(idnode1),1);
-[hbcyl, hbcxl] = ystar(x(idnode1), y(idnode1), z(idnode1), ...
-  x(idnode2), y(idnode2), z(idnode2), an);
-
-nme = max([member_girder.idme; member_column.idme; ...
-  member_brace.idme; member_horizontal_brace.idme]);
-cxl = zeros(nme, 3);
-cyl = zeros(nme, 3);
-cxl(member_girder.idme, :) = gcxl;
-cyl(member_girder.idme, :) = gcyl;
-cxl(member_column.idme, :) = ccxl;
-cyl(member_column.idme, :) = ccyl;
-cxl(member_brace.idme, :) = bcxl;
-cyl(member_brace.idme, :) = bcyl;
-cxl(member_horizontal_brace.idme, :) = hbcxl;
-cyl(member_horizontal_brace.idme, :) = hbcyl;
+% 鉛直ブレースの長さは水平投影長と高低差から求める。
+if nargout == 3
+  lm(member_brace.idme) = calc_brace_length(member_brace, node);
+end
 
 return
 end

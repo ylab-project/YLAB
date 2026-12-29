@@ -58,21 +58,7 @@ Iy = Iy.*Em/max(Em);
 
 % 計算の準備
 nominal_column = nominal.column;
-% 名目柱ループの table 要素参照を避けるため配列へ退避する
-nc_idsub = nominal_column.idsub;
 nc_idmec = nominal_column.idmec;
-Gast = zeros(1,nnc); Gbst = zeros(1,nnc);
-% 帳票用中間値はループ内で常時書き込み、末尾の result 組立だけを
-% need_result でガードする（ループ内の個別ガードを避ける）
-bk_IcLc = zeros(1,nnc);
-bk_sumIcTop = zeros(1,nnc);
-bk_sumIcBot = zeros(1,nnc);
-bk_sumIgTop = zeros(1,nnc);
-bk_sumIgBot = zeros(1,nnc);
-
-% 同じ方向の計算中は節点ごとに梁剛比の合計を共有する。
-% 未計算はNaN、梁のない節点は0とし、帳票用の上限は適用しない。
-sumIg = nan(max([js(:); je(:)]), 1);
 
 % 控除前（Lb1/Lb2 とH形鋼柱の横座屈長さ用）と控除後（Lk 用）の
 % 横補剛間隔を、前処理で確定した同じ補剛点から求める
@@ -86,58 +72,38 @@ lmc_bk = lm_bk(idmc2m);
 [lbc_nominal, lbc_nominal_bk] = calc_nominal_lb_column(lmc, lmc_bk, ...
   nominal_column, braced);
 
-% 柱の分割時に求めた接続部材番号を使い、剛比は現在の断面と
-% 構造心間距離で計算する。名目柱の剛比には柱脚側の断面を使う。
-for inc = 1:nnc
-  nsub = nc_idsub(inc, 2);
-  ima = idmc2m(nc_idmec(inc, nsub));
-  imb = idmc2m(nc_idmec(inc, 1));
-  jsi = js(imb);
-  jei = je(ima);
-  mga = column_bracing.mga{inc, idir};
-  mgb = column_bracing.mgb{inc, idir};
-  mca = column_bracing.mca{inc};
-  mcb = column_bracing.mcb{inc};
+% 柱頭、柱脚の順に並べる。名目柱自身は柱脚側の断面を使い、
+% 続く柱の剛比は分割時に確定した接続部材の順に合計する。
+imb = idmc2m(nc_idmec(:, 1));
+gc = Iy(imb)./lnm(imb);
+mc = [column_bracing.mca; column_bracing.mcb];
+ic = repelem((1:2*nnc)', cellfun(@numel, mc));
+mc = reshape([mc{:}], [], 1);
+sumIc = [gc; gc] + accumarray(ic, Iy(mc)./lnm(mc), [2*nnc 1]);
 
-  % 柱の剛比計算
-  gc = Iy(imb)/lnm(imb);
-  if ~isempty(mca)
-    gca = sum(Iy(mca)./lnm(mca));
-  else
-    gca = 0;
-  end
-  if ~isempty(mcb)
-    gcb = sum(Iy(mcb)./lnm(mcb));
-  else
-    gcb = 0;
-  end
+% 同じ梁でも、接続する端ごとに剛比長さとピン条件が異なる。
+last = sub2ind(size(nc_idmec), (1:nnc)', nominal_column.idsub(:, 2));
+ima = idmc2m(nc_idmec(last));
+jc = [je(ima); js(imb)];
+mg = [column_bracing.mga(:, idir); column_bracing.mgb(:, idir)];
+ic = repelem((1:2*nnc)', cellfun(@numel, mg));
+mg = reshape([mg{:}], [], 1);
+iend = 1 + (je(mg) == jc(ic));
+idx = sub2ind(size(lg_end), mg, iend);
+gg = wg(mg).*Iy(mg)./lg_end(idx);
+gg(mejoint(idx) == PRM.PIN) = 0;
+idx = sub2ind(size(mejoint), mg, 3-iend);
+ispin_other = mejoint(idx) == PRM.PIN;
+gg(ispin_other) = gg(ispin_other)*0.5;
+sumIg = accumarray(ic, gg(:), [2*nnc 1]);
 
-  % 帳票用中間値の保存
-  bk_IcLc(inc) = gc;
-  bk_sumIcTop(inc) = gc + gca;
-  bk_sumIcBot(inc) = gc + gcb;
-
-  % 上側節点（柱頭）
-  sumIgTop = calc_girder_sum(mga, jei);
-  bk_sumIgTop(inc) = min(sumIgTop, BK_MAX_IG_LG);
-  if nominal_joint(inc, 2) == PRM.PIN || sumIgTop <= 0
-    Ga = 10.0;
-  else
-    Ga = (gc+gca)/sumIgTop;
-  end
-
-  % 下側節点（柱脚）
-  sumIgBot = calc_girder_sum(mgb, jsi);
-  bk_sumIgBot(inc) = min(sumIgBot, BK_MAX_IG_LG);
-  if nominal_joint(inc, 1) == PRM.PIN || sumIgBot <= 0
-    Gb = 10.0;
-  else
-    Gb = (gc+gcb)/sumIgBot;
-  end
-
-  Gast(inc) = Ga;
-  Gbst(inc) = Gb;
-end
+% ピン支持または梁剛比が0以下の端は10とする。
+G = 10*ones(2*nnc, 1);
+ids = [nominal_joint(:, 2); nominal_joint(:, 1)] ~= PRM.PIN ...
+  & ~(sumIg <= 0);
+G(ids) = sumIc(ids)./sumIg(ids);
+Gast = G(1:nnc);
+Gbst = G(nnc+1:end);
 
 % 座屈長さ係数の計算
 if options.consider_column_buckling_length_factor
@@ -145,37 +111,30 @@ if options.consider_column_buckling_length_factor
   kcn = solveK(Gast, Gbst, 1e-3);
   kcn_raw = kcn;
   alpha = options.brace_share_threshold;
-  for inc = 1:nnc
-    nsub = nc_idsub(inc, 2);
-    idmec = nc_idmec(inc, 1:nsub);
-    ist = col_idstory(idmec);
-    if any(ilc)
-      bmin = min(beta(ist, ilc), [], 'all');
-      if bmin >= alpha
-        kcn(inc) = 1.0;
-      else
-        r = bmin / alpha;
-        kcn(inc) = kcn_raw(inc) * (1 - r) + r;
-      end
-    end
+  if any(ilc)
+    % 各層の最小分担率から、通し柱を構成する全区間の最小値を求める。
+    % 部材番号0は区間がないため集計から除く。
+    bmin = min(beta(:, ilc), [], 2);
+    ids = nc_idmec > 0;
+    values = nan(size(nc_idmec));
+    values(ids) = bmin(col_idstory(nc_idmec(ids)));
+    bmin = min(values, [], 2);
+    ids = bmin >= alpha;
+    kcn(ids) = 1;
+    r = bmin(~ids)/alpha;
+    kcn(~ids) = kcn_raw(~ids).*(1-r) + r;
   end
 else
-  % 自動計算OFF: デフォルト K=1.0（ユーザー指定が無い柱に適用）
   kcn = ones(nnc, 1);
   kcn_raw = kcn;
 end
 
-% ユーザー入力K値で上書き（自動計算・β補正の結果を完全に置換）
-% 通し柱は柱脚側部材（idmec(inc,1)）のユーザー指定値のみ参照する
+% 直接入力は通し柱の柱脚側の値で自動計算と補正を置き換える。
 if ~isempty(kcUser)
-  for inc = 1:nnc
-    imec_primary = nc_idmec(inc, 1);
-    userK = kcUser(imec_primary);
-    if ~isnan(userK)
-      kcn(inc) = userK;
-      kcn_raw(inc) = userK;
-    end
-  end
+  userK = kcUser(nc_idmec(:, 1));
+  ids = ~isnan(userK);
+  kcn(ids) = userK(ids);
+  kcn_raw(ids) = userK(ids);
 end
 
 % 座屈長さの組み立て（柱セグメントのみ）
@@ -193,103 +152,19 @@ end
 % 座屈長さ係数と帳票用中間値
 result.kc = kc;
 result.kcNominal = kcn(:);
-result.IcLc = bk_IcLc(:);
-result.sumIcTop = bk_sumIcTop(:);
-result.sumIcBot = bk_sumIcBot(:);
-result.sumIgTop = bk_sumIgTop(:);
-result.sumIgBot = bk_sumIgBot(:);
-result.GA = Gast(:);
-result.GB = Gbst(:);
+result.IcLc = gc;
+result.sumIcTop = sumIc(1:nnc);
+result.sumIcBot = sumIc(nnc+1:end);
+% 梁剛比の上限は帳票にだけ適用する。
+result.sumIgTop = min(sumIg(1:nnc), BK_MAX_IG_LG);
+result.sumIgBot = min(sumIg(nnc+1:end), BK_MAX_IG_LG);
+result.GA = Gast;
+result.GB = Gbst;
 result.kcRaw = kcn_raw(:);
 result.lbc_nominal = make_lbc_result(lbc_nominal);
 result.lbc_nominal_bk = make_lbc_result(lbc_nominal_bk);
 
 return
-%--------------------------------------------------------------
-  function value = calc_girder_sum(mg, jc)
-    %calc_girder_sum - 節点に接続する梁の剛比の合計を返す
-    %
-    %   value = calc_girder_sum(mg, jc) は、同じ節点の合計を
-    %   上下の柱で共有する。断面や方向が変わると再計算する。
-    %
-    %   入力引数:
-    %     mg - 接続する梁の部材番号
-    %     jc - 柱端の節点番号
-    %
-    %   出力引数:
-    %     value - 接合条件を反映した梁剛比の合計 [mm3]
-
-    value = sumIg(jc);
-    if ~isnan(value)
-      return
-    end
-    if isempty(mg)
-      value = 0;
-    else
-      gg = wg(mg).*Iy(mg)./select_girder_end_length(mg, jc);
-      [ispin_self, ispin_other] = check_pinjoint(mg, jc);
-      gg(ispin_self) = 0;
-      gg(ispin_other) = gg(ispin_other)*0.5;
-      value = sum(gg);
-    end
-    sumIg(jc) = value;
-
-    return
-  end
-%--------------------------------------------------------------
-  function lg = select_girder_end_length(mg, jc)
-    %select_girder_end_length - 接続端に対応する梁剛比長を返す
-    %
-    %   lg = select_girder_end_length(mg, jc) は、柱と接続する端の
-    %   剛比長を梁ごとに選ぶ。
-    %
-    %   入力引数:
-    %     mg - 接続する梁の部材番号
-    %     jc - 柱端の節点番号
-    %
-    %   出力引数:
-    %     lg - 接続端の剛比長 [mm]
-
-    mg = mg(:);
-    iend = ones(numel(mg), 1);
-    iend(je(mg) == jc) = 2;
-    idx = sub2ind(size(lg_end), mg, iend);
-    lg = lg_end(idx);
-
-    return
-  end
-%--------------------------------------------------------------
-  function [ispin_self, ispin_other] = check_pinjoint(mg, jc)
-    %check_pinjoint - ピン接合条件をチェックする
-    %
-    %   [ispin_self, ispin_other] =
-    %   check_pinjoint(mg, jc) は、指定された梁部材の
-    %   ピン接合条件を確認する。
-    %
-    %   入力引数:
-    %     mg - 対象梁部材番号配列
-    %     jc - 対象節点番号
-    %
-    %   出力引数:
-    %     ispin_self  - 接続端がピン接合か
-    %     ispin_other - 接続他端がピン接合か
-
-    nmg_ = length(mg);
-    ispin_self = false(1,nmg_);
-    ispin_other = false(1,nmg_);
-
-    for i_ = 1:nmg_
-      jjj = [js(mg(i_)) je(mg(i_))]==jc;
-      if mejoint(mg(i_), jjj) == PRM.PIN
-        ispin_self(i_) = true;
-      end
-      if mejoint(mg(i_), ~jjj) == PRM.PIN
-        ispin_other(i_) = true;
-      end
-    end
-
-    return
-  end
 end
 
 %--------------------------------------------------------------

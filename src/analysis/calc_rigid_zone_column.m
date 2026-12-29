@@ -49,101 +49,37 @@ lrcolumnx = zeros(nmc,2);
 lrcolumny = zeros(nmc,2);
 proj_all = column_axial_projection(cz_std);
 
-% 柱の剛域長さ
-for ic=1:nmc
-  proj_factor = proj_all(ic);
-  ist = idmc2st(ic);
-  idsc = idmc2s(ic);  % 柱断面ID
-
-  % 柱の寸法を取得（実寸法を使用、SS7仕様）
-  col_D = secdim(idsc,1);  % 柱せい（X方向寸法）
-  col_B = secdim(idsc,2);  % 柱幅（Y方向寸法）
-
-  % 柱タイプ判定とα係数設定
-  % RC柱: α=0.25（SS7仕様書3.3.1）
-  % S柱: α=0（フェイス位置まで、SS7仕様書3.3.2）
-  if mcstype(ic) == PRM.RCRS
-    alfa = 0.25;  % RC柱
-  else
-    alfa = 0;     % S柱
-  end
-
-  for ij=1:2
-    switch ij
-      case 1
-        % 柱脚側
-        dh = -stdh(ist-1);
-        rx = 0; ry = 0;
-
-        % X方向梁の処理
-        idm_ = idmc2mf1x(ic,:);
-        idm_ = idm_(idm_>0);
-        idm_ = idm_(mgstype(idm_) == PRM.RCRS);
-        if ~isempty(idm_)
-          % RC梁が接続する場合
-          rx = max([dh+mglevel(idm_); 0]);
-          % SS7仕様：柱寸法×αを減じる
-          rx = rx - alfa * col_D;  % X方向梁なので柱せいを減じる
-        end
-
-        % Y方向梁の処理
-        idm_ = idmc2mf1y(ic,:);
-        idm_ = idm_(idm_>0);
-        idm_ = idm_(mgstype(idm_) == PRM.RCRS);
-        if ~isempty(idm_)
-          ry = max([dh+mglevel(idm_); 0]);
-          % SS7仕様：柱寸法×αを減じる
-          ry = ry - alfa * col_B;  % Y方向梁なので柱幅を減じる
-        end
-
-      case 2
-        % 柱頭側
-        dh = -stdh(ist);
-        rx = 0; ry = 0;
-
-        for idir = 1:2
-          switch idir
-            case PRM.X
-              idm = idmc2mf2x(ic,:);
-              col_dim = col_D;  % X方向梁には柱せい
-            case PRM.Y
-              idm = idmc2mf2y(ic,:);
-              col_dim = col_B;  % Y方向梁には柱幅
-          end
-
-          for i = 1:length(idm)
-            img = idm(i);
-            if img==0
-              continue
-            end
-            % 梁インデックス→梁断面ID→全断面IDの順で変換
-            ids = idsg2s(idmg2sg(img));
-
-            if mgstype(img)==PRM.RCRS
-              % RC梁のみ対象
-              H = calc_girder_section_depth(secdim, mgstype(img), ids);
-              r = H-dh+mglevel(img);
-
-              % SS7仕様：柱寸法×αを減じる
-              r = r - alfa * col_dim;
-
-              switch idir
-                case PRM.X
-                  rx = max([rx, r]);
-                case PRM.Y
-                  ry = max([ry, r]);
-              end
-            end
-          end
-        end
+% RC梁だけが柱の剛域に寄与する。RC柱ではX方向に柱せい、
+% Y方向に柱幅の1/4を控除する。
+idmg = {idmc2mf1x, idmc2mf1y; idmc2mf2x, idmc2mf2y};
+H = calc_girder_section_depth(secdim, mgstype, idsg2s(idmg2sg));
+deduct = (0.25*(mcstype(:) == PRM.RCRS)).*secdim(idmc2s, 1:2);
+for ij = 1:2
+  dh = -stdh(idmc2st+ij-2);
+  for idir = 1:2
+    mg = idmg{ij, idir};
+    ids = find(mg(:) > 0);
+    ids = ids(mgstype(mg(ids)) == PRM.RCRS);
+    if isempty(ids)
+      continue
     end
-
-    % 方向別（負値は0に）、斜め柱の投影補正を適用
-    lrcolumnx(ic,ij) = max(rx, 0) * proj_factor;
-    lrcolumny(ic,ij) = max(ry, 0) * proj_factor;
+    [ic, ~] = ind2sub(size(mg), ids);
+    img = reshape(mg(ids), [], 1);
+    if ij == 1
+      r = dh(ic) + mglevel(img);
+    else
+      r = H(img) - dh(ic) + mglevel(img);
+    end
+    % 柱端ごとに最長の剛域を求め、傾斜柱の柱軸に投影する。
+    r = max(0, r(:) - deduct(ic, idir));
+    r = accumarray(ic(:), r, [nmc 1], @max, 0) .* proj_all;
+    if idir == PRM.X
+      lrcolumnx(:, ij) = r;
+    else
+      lrcolumny(:, ij) = r;
+    end
   end
 end
 
 return
 end
-

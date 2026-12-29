@@ -1,7 +1,7 @@
-function [cyl, cxl] = ystar(xs, ys, zs, xe, ye, ze, angle)
+function [cyl, cxl, l] = ystar(xs, ys, zs, xe, ye, ze, angle)
 %ystar - 局所y*軸およびx軸の方向余弦を算出
 %
-%   [cyl, cxl] = ystar(xs, ys, zs, xe, ye, ze, angle) は、
+%   [cyl, cxl, l] = ystar(xs, ys, zs, xe, ye, ze, angle) は、
 %   部材の始端・終端座標と材軸回転角から、局所y*軸およびx軸の
 %   方向余弦ベクトルを算出する。方向余弦が直接与えられない場合に
 %   使用し、y*軸は水平かつLmdaz*zが正または零となる方向とする。
@@ -18,6 +18,7 @@ function [cyl, cxl] = ystar(xs, ys, zs, xe, ye, ze, angle)
 %   出力引数:
 %     cyl - 局所y*軸の方向余弦 [n×3]
 %     cxl - 局所x軸の方向余弦 [n×3]
+%     l   - 始端から終端までの距離 [n×1] (mm)
 
 l = sqrt((xe-xs).^2+(ye-ys).^2+(ze-zs).^2);
 cx = (xe-xs)./l;

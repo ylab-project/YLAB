@@ -1,9 +1,9 @@
 function [cvec, result, restoration, rank_rc_girder] = ...
-  analysis_constraint(xvar, secdim, com, options)
+  analysis_constraint(xvar, secdim, com, options, cxl, cyl, lm)
 %analysis_constraint - 構造解析を実行し制約条件を評価する
 %
 %   [cvec, result, restoration, rank_rc_girder] =
-%     analysis_constraint(xvar, secdim, com, options) は、
+%     analysis_constraint(xvar, secdim, com, options, cxl, cyl, lm) は、
 %   フレーム解析を実行し、許容応力度比・層間変形・幅厚比等の
 %   制約を評価して制約値ベクトルを返す。評価対象の制約は
 %   options.coptions で制御する。
@@ -13,6 +13,10 @@ function [cvec, result, restoration, rank_rc_girder] = ...
 %     secdim  - xvar に対応する断面寸法 [nsec×7]
 %     com     - 評価断面でupdate_frame_dataを適用済みの共通データ
 %     options - 解析オプション構造体
+%     cxl     - 局所x軸の方向余弦 [nme×3]
+%     cyl     - 局所y軸の方向余弦 [nme×3]
+%     lm      - 部材長 [nme×1] (mm)
+%               末尾3引数を省略すると確定済みの節点座標から求める。
 %
 %   出力引数:
 %     cvec        - 制約値ベクトル [1×ncon]（正の値が制約違反）
@@ -63,18 +67,19 @@ coptions = options.coptions;                  % 制約オプション
 xvar = xvar(:);                               % 設計変数を列ベクトルに
 
 %% マトリクス解析
+% 骨組解析と検定で同じ座標に対応する部材長と方向余弦を使う。
+if nargin < 5
+  [cxl, cyl, lm] = update_member_cosine(com.member.girder, ...
+    com.member.column, com.member.brace, com.member.horizontal_brace, ...
+    com.node);
+end
 [msprop, dvec, dnode, felement, ignored_moment, stn, stcn, ...
   Mc, C, vix, viy, rvec, rs, dfn, rvec0, rs0, rs_analysis0, ...
   Mc0, dfn0, state, sw, lf, lr, lmem, lnm, lb, Iy, Iz, gphiI, ...
   gphiAs, gphiAn, cphiI, cbs, baseline, node, story, floor, Cng, Cnc, ...
   nomgc, Fs, isSNsec, joint_stiff, recovery] = analysis_frame( ...
-  secdim, com, options);
-lm = lmem.stiff;
+  secdim, com, options, cxl, cyl, lm);
 lm_weight = lmem.weight;
-
-% 方向余弦を更新後の node 座標から再計算
-[cxl, cyl] = update_member_cosine(com.member.girder, com.member.column, ...
-  com.member.brace, com.member.horizontal_brace, node);
 
 % 梁剛比の平面振れ角重み（柱座屈長さ係数算定用）
 % SS7互換: 水平面内の振れ角のみ cos2θ を乗じ、鉛直傾きは考慮しない

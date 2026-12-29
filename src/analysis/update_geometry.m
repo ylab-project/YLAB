@@ -1,15 +1,15 @@
-function [cxl, cyl, lm, lf, lr] = update_geometry(secdim, node, story, ...
-  section, member, Df_member, options, idsup2n)
-%update_geometry - 確定済みの座標から部材の幾何量を計算する
+function [lf, lr] = update_geometry(secdim, cxl, lm, story, section, ...
+  member, Df_member, options, idsup2n)
+%update_geometry - 評価断面に応じてフェイス長と剛域長を求める
 %
-%   [cxl, cyl, lm, lf, lr] = update_geometry(secdim, node, story,
-%     section, member, Df_member, options, idsup2n) は、update_frame_dataで
-%   確定した座標・階高と、入力の読込時に確定した梁レベルを用い、
-%   方向余弦、部材長、フェイス長および剛域長を計算する。
+%   [lf, lr] = update_geometry(secdim, cxl, lm, story, section, ...
+%     member, Df_member, options, idsup2n) は、確定した座標に対応する
+%   材軸の方向余弦と部材長を使い、断面で変わる端部の長さを求める。
 %
 %   入力引数:
 %     secdim    - 断面寸法 [nsec×ncol] (mm)
-%     node      - 座標を確定した節点データ構造体
+%     cxl       - 局所x軸の方向余弦 [nme×3]
+%     lm        - 部材長 [nme×1] (mm)
 %     story     - 階高を確定した層データ構造体
 %     section   - 断面データ構造体
 %     member    - 分割と梁レベルを確定した部材データ構造体
@@ -18,9 +18,6 @@ function [cxl, cyl, lm, lf, lr] = update_geometry(secdim, node, story, ...
 %     idsup2n   - 支点節点ID [nsup×1]（省略時は空配列）
 %
 %   出力引数:
-%     cxl - 部材の方向余弦（X方向） [nme×3]
-%     cyl - 部材の方向余弦（Y方向） [nme×3]
-%     lm  - 部材長（構造心間距離） [nme×1] (mm)
 %     lf  - 両端フェイス長の構造体 (mm)
 %             .girder  - 梁 [nmeg×2]
 %             .columnx - 柱X方向 [nmec×2]
@@ -33,7 +30,7 @@ function [cxl, cyl, lm, lf, lr] = update_geometry(secdim, node, story, ...
 
 %---
 % デフォルト引数
-if nargin < 8
+if nargin < 9
   idsup2n = [];
 end
 
@@ -47,12 +44,9 @@ mtype = member.property.type;
 mgstype = member.girder.section_type;
 member_column = member.column;
 member_girder = member.girder;
-member_brace = member.brace;
-member_horizontal_brace = member.horizontal_brace;
 
 % ID変換
 idsg2s = section.girder.idsec;
-idm2n = [member.property.idnode1 member.property.idnode2];
 idm2s = member.property.idsec;
 idmc2s = idm2s(member_column.idme);
 idmc2st = member.column.idstory;
@@ -69,17 +63,7 @@ ids = member_column.type == PRM.COLUMN_FOR_BRACE_FOUNDATION;
 idmc2input(ids) = member_column.idsplit(ids);
 idmg2sg = member.girder.idsecg;
 
-% 構造階高と接続節点はupdate_frame_dataで確定済み。
 stdh = story.delta_height;
-lm = calc_member_length_from_node(node, idm2n);
-
-% 方向余弦を現在の node 座標から常に計算
-[cxl, cyl] = update_member_cosine(member_girder, member_column, ...
-  member_brace, member_horizontal_brace, node);
-
-% ブレース部材長の算出（構造心間の斜め距離）
-lm_brace = calc_brace_length(member_brace, node);
-lm(mtype==PRM.BRACE) = lm_brace;
 
 %---
 % フェイス長の計算
