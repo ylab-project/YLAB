@@ -435,6 +435,12 @@ classdef PRM
     UIMODE_CUI = 1;           % コマンドラインモード
     UIMODE_GUI = 2;           % GUIモード（設定ダイアログ）
 
+    %% 探索条件の項目名
+    % CSVで指定できる上限。時間上限は再開のたびに指定し直す。
+    OPT_LIMIT_NAMES = {'maxiter', 'maxtime'};
+    % 最大フェーズ数は実行時引数と画面でのみ指定する。
+    ALL_OPT_LIMIT_NAMES = [{'maxphase'}, PRM.OPT_LIMIT_NAMES];
+
     %% exitflag定義
     % 収束（正の値）
     EXITFLAG_CONVERGED = 1;           % 最適解に収束

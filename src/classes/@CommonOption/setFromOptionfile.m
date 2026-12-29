@@ -1,7 +1,7 @@
-function options = setFromOptionfile(options)
+function [options, values] = setFromOptionfile(options)
 %setFromOptionfile - オプションCSVから共通設定を読み込む
 %
-%   options = setFromOptionfile(options) は、キーと値のCSVを読み、
+%   [options, values] = setFromOptionfile(options) は、
 %   指定された設定を更新する。値の範囲はプロパティ代入時に検証する。
 %
 %   入力引数:
@@ -9,6 +9,7 @@ function options = setFromOptionfile(options)
 %
 %   出力引数:
 %     options - 読込後の共通オプション
+%     values - 明示された探索条件
 
 mat = readmatrix(options.optionfile, Delimiter=',', ...
   CommentStyle='%', OutputType='string', NumHeaderLines=0);
@@ -44,20 +45,12 @@ for i=1:size(mat,1)
       options.do_fusion_operation_screen = (mat{i,2}=='T');
     case 'do_fusion_section_pruning'
       options.do_fusion_section_pruning = (mat{i,2}=='T');
-    case 'do_parallel'
-      options.do_parallel = (mat{i,2}=='T');
   end
 
   % --- 値 ---
   switch mat{i,1}
     case 'girder_scallop_size'
       options.girder_scallop_size = str2double(mat{i,2});
-    case 'iter_set'
-      options.iter_set = str2double(mat{i,2}):str2double(mat{i,3});
-    case 'maxiter_in_LS'
-      options.maxiter_in_LS = str2double(mat{i,2});
-    case 'algorithm'
-      options.algorithm = char(mat{i,2});
     case 'max_fusion_depth'
       options.max_fusion_depth = str2double(mat{i,2});
     case 'fusion_keep_ratio'
@@ -74,6 +67,8 @@ for i=1:size(mat,1)
       options.column_member_length_type = str2double(mat{i,2});
   end
 end
+values = read_optimization_options(num2cell(mat), 'TF');
+options = apply_optimization_options(options, values);
 
 return
 end

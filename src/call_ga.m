@@ -31,7 +31,7 @@ else
   x0 = secmgr.generateRandomXvar(0, com.member, lm, options);
 end
 x0 = x0(:)';
-if options.maxiter_in_LS == 0
+if options.maxiter == 0
   % 固定成分には入力値を使い、選んだ製品行を集団生成前に返す。
   isvar = com.design.variable.isvar;
   x0(~isvar) = com.design.variable.value(~isvar);

@@ -11,8 +11,8 @@ function h = build_general_tab(parent, options)
 %     h - 設定欄と表示欄のハンドルを持つ構造体
 
 tab = uitab(parent, 'Title', '基本設定');
-gl = uigridlayout(tab, [9, 3]);
-gl.RowHeight = {30, 30, 30, 30, 30, 30, 30, 30, '1x'};
+gl = uigridlayout(tab, [10, 3]);
+gl.RowHeight = {30, 30, 30, 30, 30, 30, 30, 30, 30, '1x'};
 gl.ColumnWidth = {110, '1x', 80};
 
 h = struct();
@@ -61,6 +61,10 @@ h.cb_nopreprocess = uicheckbox(gl, 'Text', ...
 h.cb_nopreprocess.Value = ~options.do_preprocess_section_list;
 h.cb_nopreprocess.Layout.Row = 8;
 h.cb_nopreprocess.Layout.Column = [1 3];
+h.cb_parallel = uicheckbox(gl, 'Text', '並列計算');
+h.cb_parallel.Value = options.do_parallel;
+h.cb_parallel.Layout.Row = 9;
+h.cb_parallel.Layout.Column = [1 3];
 
 return
 end

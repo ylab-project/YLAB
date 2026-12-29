@@ -1,7 +1,7 @@
 function [exitflag, result, com] = YLAB(varargin) %#ok<STOUT>
 %YLAB - 鋼構造骨組の最適設計プログラム
 %
-%   局所探索法に基づき建物の断面設計を行う。
+%   局所探索または遺伝的アルゴリズムで建物の断面設計を行う。
 %
 %   構文:
 %     [exitflag, result, com] = YLAB('param1', value1, ...)
@@ -26,7 +26,14 @@ function [exitflag, result, com] = YLAB(varargin) %#ok<STOUT>
 %     phase        - 開始フェーズ番号
 %     iter         - 開始繰返し番号
 %     maxphase     - 最大フェーズ数（計算時間制御）
-%     maxiter      - 最大繰返し数（0はOPTの初期解だけを評価）
+%     maxiter      - 局所探索の各フェーズの反復上限
+%                    0は初期解評価。局所探索の既定値は200回
+%     maxtime      - LSFRの1試行の秒数。省略時は無制限
+%     iter_set はオプションCSV、入力CSV、試行1の順に優先する。
+%     両CSVの maxiter_in_LS は警告して無視する。maxiter に移す。
+%     例: 'maxiter', 2, 'maxtime', 600, '-alg:LSFR'
+%     画面の変更、引数、オプションCSV、入力CSV、既定値の順に優先。
+%     生成ファイルには画面で確定した方式・並列設定・上限を残す。
 %     numworkers   - 並列プールのワーカー数。整数、またはPコアと
 %                    Eコアを含む有効物理コア数に対する割合 'N%'
 %                    省略時は '100%'
@@ -35,7 +42,8 @@ function [exitflag, result, com] = YLAB(varargin) %#ok<STOUT>
 %     -pdf         - PDFレポートを作成
 %     -nopdf       - PDFレポートの作成をスキップ（デフォルト）
 %     -nopreprocess - 断面リスト事前処理を無効化
-%     -sequential  - 並列計算を無効化（プロファイリング用）
+%     -parallel    - 並列で評価する。逐次と併記した場合は後を優先
+%     -sequential  - 逐次で評価する
 %     -alg:LSR      - 全PhaseでLSRを使用
 %     -alg:LSFR     - 全PhaseでLSFRを使用（デフォルト）
 %     -alg:LSR_LSFR - Phase 1はLSR、以降はLSFR

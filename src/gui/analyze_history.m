@@ -1,51 +1,45 @@
-function info = analyze_history(filepath)
-% ANALYZE_HISTORY 履歴ファイル(.mat)を解析し、情報を返す
+function [info, iter] = analyze_history(filepath)
+%analyze_history - 履歴から再開できる試行とフェーズを調べる
 %
-%   info = analyze_history(filepath)
+%   [info, iter] = analyze_history(filepath) は最終反復を返す。
 %
-%   Output:
-%       info.isValid - 有効な履歴ファイルか
-%       info.n_trial - 試行数
-%       info.n_phase - フェーズ数
-%       info.message - ステータスメッセージ
+%   入力引数:
+%     filepath - 選択した履歴ファイル
+%
+%   出力引数:
+%     info - 読込結果、最後の試行・反復と表示メッセージ
+%     iter - 各試行、各フェーズの最終反復。記録がなければNaN
 
-info = struct('isValid', false, 'n_trial', 0, 'n_phase', 0, 'message', '');
-
-if isempty(filepath) || ~exist(filepath, 'file')
-  info.message = 'File not found.';
-  return;
+info = struct('isValid', false, 'n_trial', 0, 'last_iter', 0, ...
+  'message', '');
+iter = [];
+if isempty(filepath) || ~isfile(filepath)
+  info.message = '履歴ファイルが見つかりません。';
+  return
 end
 
 try
   m = matfile(filepath);
-  vars = who(m);
-
-  if ismember('fval', vars)
-    fv = m.fval;
-    [nt, np] = size(fv);
-    if nt > 0 && np > 0
-      info.isValid = true;
-      info.n_trial = nt;
-      info.n_phase = np;
-
-      % Get last iteration
-      try
-        h_last = m.history(nt, np);
-        if isfield(h_last, 'iter') && ~isempty(h_last.iter)
-          info.last_iter = h_last.iter(end);
-        else
-          info.last_iter = 0;
-        end
-      catch
-        info.last_iter = 0;
-      end
-
-      info.message = sprintf('Detected: %d Trials, %d Phases', nt, np);
-    end
-  else
-    info.message = 'Invalid history file (no fval).';
+  if ~all(ismember({'fval', 'iter', 'history'}, who(m)))
+    info.message = '再開に必要な局所探索の履歴がありません。';
+    return
   end
+  iter = m.iter;
+  iter(~isfinite(m.fval)) = nan;
+  nt = find(any(isfinite(iter), 2), 1, 'last');
+  if isempty(nt)
+    info.message = '再開できるフェーズがありません。';
+    return
+  end
+  np = find(isfinite(iter(nt, :)), 1, 'last');
+  info.n_trial = nt;
+  info.last_iter = iter(nt, np);
+  info.message = sprintf('試行%d フェーズ%d 反復%dまで保存済み', ...
+    nt, np, info.last_iter);
+  info.isValid = true;
 catch ME
   info.message = ['Error: ' ME.message];
 end
+
+return
 end

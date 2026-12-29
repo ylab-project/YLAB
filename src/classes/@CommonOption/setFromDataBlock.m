@@ -185,6 +185,8 @@ if ~options.do_preprocess_section_list
 end
 
 % --- 最適化計算条件の設定 ---
+values = read_optimization_options(data, 'YN');
+options = apply_optimization_options(options, values);
 for i=1:size(data,1)
   if ismissing(data{i,1})
     continue
@@ -204,16 +206,6 @@ for i=1:size(data,1)
       options.do_fusion_operation_screen = (data{i,2}=='Y');
     case 'do_fusion_section_pruning'
       options.do_fusion_section_pruning = (data{i,2}=='Y');
-    case 'do_parallel'
-      options.do_parallel = (data{i,2}=='Y');
-    case 'iter_set'
-      options.iter_set = data{i,2}:data{i,3};
-    case 'maxiter_in_LS'
-      if ~isfinite(options.maxiter_in_LS)
-        options.maxiter_in_LS = data{i,2};
-      end
-    case 'algorithm'
-      options.algorithm = char(data{i,2});
     case 'max_fusion_depth'
       options.max_fusion_depth = data{i,2};
     case 'fusion_keep_ratio'

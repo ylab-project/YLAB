@@ -1,20 +1,20 @@
 function validateargs(options)
-%VALIDATEARGS オプションの検証を行う
+%validateargs - 実行に必要なパスと計算条件を検証する
 %
-%   validateargs(options)
+%   validateargs(options) は、検証の失敗を入力エラーとして通知する。
 %
-%   入力:
-%       options - CommonOption オブジェクト
+%   入力引数:
+%     options - 計算条件を格納したCommonOption
 %
-%   説明:
-%       CommonOption クラスの validate メソッドを呼び出し、必須パラメータ
-%       (inputfile, outputfile 等) の設定状況を確認する。
-%       検証に失敗した場合はエラー 'YLAB:InvalidOptions' を送出する。
+%   出力引数:
+%     なし
 
 try
-    options.validate();
+  options.validate();
 catch ME
-    error('YLAB:InvalidOptions', ...
-        'オプション値の検証に失敗しました: %s', ME.message);
+  throw_err('Input', 'InvalidOptions', sprintf( ...
+    'オプション値の検証に失敗しました: %s', ME.message));
 end
+
+return
 end

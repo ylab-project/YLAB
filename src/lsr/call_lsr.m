@@ -17,7 +17,8 @@ function [x, fval, exitflag, com, secdim] = call_lsr(com, options)
 
 % --- common ---
 secmgr = com.secmgr;
-max_idphase = min(options.maxphase, com.sectionList.getMaxIdPhase() + 1);
+phase = get_optimization_phases(com, options);
+max_idphase = phase(end);
 first_lsfr = get_first_lsfr_phase(options.algorithm);
 
 % 診断ロガーを今回実行の設定へ初期化する（診断ファイル未指定なら無効）
@@ -52,7 +53,7 @@ end
 
 % 保存先の履歴ファイルに既存の履歴がある場合は、探索の前に
 % 探索変数の形式を確認する。
-if options.maxiter_in_LS > 0 && any(secmgr.idsec2stype == PRM.BRB) ...
+if options.maxiter > 0 && any(secmgr.idsec2stype == PRM.BRB) ...
     && isfile(options.historyfile)
   names = who('-file', options.historyfile);
   if any(ismember(names, {'history', 'x0', 'xopt'}))
@@ -72,7 +73,7 @@ com = update_frame_data(secdim_ub, com, options, isfinite(first_lsfr));
 lm = calc_member_length_from_node(com.node, ...
   [com.member.property.idnode1 com.member.property.idnode2]);
 
-if options.maxiter_in_LS > 0
+if options.maxiter > 0
   % 探索で使う初期ペナルティ係数と上限断面の制約違反を求める。
   secdim_lb = secmgr.findNearestSection(lb, options);
   flb = objective_lsr(secdim_lb, secmgr, com.steel_cost, com.section);
@@ -99,6 +100,14 @@ if isempty(iter_set)
   error('call_lsr:EmptyIterSet', ...
     'No trial remains after applying idtrial_resume.');
 end
+% 反復上限は各フェーズ、時間上限はLSFRの1試行に適用する。
+trial_exitflag = nan(1, max(options.iter_set));
+if strcmp(options.algorithm, 'LSFR') && exist('resume', 'var') ...
+    && isfield(resume, 'trial_exitflag')
+  % やり直す試行以降には、前回の停止理由を持ち込まない。
+  n = min(iter_set(1) - 1, numel(resume.trial_exitflag));
+  trial_exitflag(1:n) = resume.trial_exitflag(1:n);
+end
 for idtrial = iter_set
   rng(idtrial);
   % 同一試行のLSFRフェーズ間で開始時のRC梁種別を引き継ぐ。
@@ -113,6 +122,10 @@ for idtrial = iter_set
     elseif start_idphase > first_lsfr
       initial = resume.history(idtrial, first_lsfr).initial;
     end
+    if strcmp(options.algorithm, 'LSFR') && isempty(history.iter)
+      % 初期評価だけで時間切れになった履歴は、初期点から始める。
+      history = [];
+    end
   else
     % ランダム初期解生成
     if idtrial>1 || isempty(options.x0)
@@ -121,9 +134,9 @@ for idtrial = iter_set
     history = [];
     start_idphase = 1;
   end
-  for idphase = start_idphase:max_idphase
-    options.idtrial = idtrial;
-    options.idphase = idphase;
+  trial_timer = tic;
+  for idphase = phase(start_idphase:end)
+    options = set_optimization_phase(com, options, idtrial, idphase);
     % 再開で読み込んだ履歴は再開した試行の開始フェーズだけで使い、
     % 以降のフェーズは前のフェーズの採用値から新しく探索する。
     if idphase ~= start_idphase
@@ -131,9 +144,8 @@ for idtrial = iter_set
       history = [];
     end
     x0(~isvar) = com.design.variable.value(~isvar);
-    if options.maxiter_in_LS == 0
+    if options.maxiter == 0
       % 最初の試行・開始フェーズで選んだ断面をそのまま出力に渡す。
-      secmgr.idphase = idphase;
       secdim = secmgr.findNearestSection(x0, options);
       x = write_back_xvar(secdim, com, options);
       x = x(:);
@@ -143,11 +155,25 @@ for idtrial = iter_set
     end
     options.mu = f0*options.mu0(options.idphase);
     [xopt, fval, exitflag, history] = lsr(x0, com, history, options, ...
-      initial);
+      initial, trial_timer);
     if isfield(history.initial, 'rank_rc_girder')
       initial = history.initial;
     end
     save_trial
+    % 最終フェーズの収束や反復上限は、保存中に時間を超えても保つ。
+    if strcmp(options.algorithm, 'LSFR') && idphase < max_idphase ...
+        && ~isempty(options.maxtime) && toc(trial_timer) >= options.maxtime
+      exitflag = PRM.EXITFLAG_TIMEOUT;
+    end
+    if exitflag == PRM.EXITFLAG_TIMEOUT
+      fprintf('試行%dが時間上限%g秒に達しました。\n', ...
+        idtrial, options.maxtime);
+      break
+    end
+  end
+  if strcmp(options.algorithm, 'LSFR')
+    trial_exitflag(idtrial) = exitflag;
+    trials.trial_exitflag = trial_exitflag;
   end
 end
 
@@ -161,6 +187,12 @@ secdim = best.secdim;
 % 許容解が見つからなかった場合
 if best.maxvio > PRM.TOL_MAX_VIOLATION
   exitflag = PRM.EXITFLAG_NO_FEASIBLE;
+elseif strcmp(options.algorithm, 'LSFR')
+  exitflag = trial_exitflag(best.idtrial);
+  if isnan(exitflag)
+    % 既存の再開履歴には完了試行の終了理由が記録されていない。
+    exitflag = PRM.EXITFLAG_MAXITER;
+  end
 end
 
 return
@@ -193,7 +225,9 @@ return
     if isempty(trials_history)
       initialize_trials_history(n1, n2)
     end
-    if needs_trial_initialization(nx, n1, n2)
+    if (strcmp(options.algorithm, 'LSFR') && idtrial == iter_set(1) ...
+        && idphase == start_idphase) || needs_trial_initialization( ...
+        nx, n1, n2)
       initialize_trials(nx, n1, n2)
     end
     n_ = length(history.iter);
@@ -205,10 +239,16 @@ return
       trials.xopt(:, idtrial, idphase) = xopt(:);
     end
     trials.fval(idtrial, idphase) = fval;
-    trials.iter(idtrial, idphase) = history.iter(n_);
-    trials.time(idtrial, idphase) = history.time(n_);
+    if n_ == 0
+      trials.iter(idtrial, idphase) = 0;
+      trials.time(idtrial, idphase) = history.initial.time;
+      trials.nexec(idtrial, idphase) = history.initial.nexec;
+    else
+      trials.iter(idtrial, idphase) = history.iter(n_);
+      trials.time(idtrial, idphase) = history.time(n_);
+      trials.nexec(idtrial, idphase) = history.nexec(n_);
+    end
     trials.maxvio(idtrial, idphase) = history.maxvio;
-    trials.nexec(idtrial, idphase) = history.nexec(n_);
     trials_history(idtrial, idphase) = history;
     trials.history = trials_history;
 
@@ -237,13 +277,13 @@ return
     maxvio_array = nan(n1, n2);
     nexec_array = nan(n1, n2);
     if exist('resume', 'var')
-      x0_array = copy_array(x0_array, resume.x0);
-      xopt_array = copy_array(xopt_array, resume.xopt);
-      fval_array = copy_array(fval_array, resume.fval);
-      iter_array = copy_array(iter_array, resume.iter);
-      time_array = copy_array(time_array, resume.time);
-      maxvio_array = copy_array(maxvio_array, resume.maxvio);
-      nexec_array = copy_array(nexec_array, resume.nexec);
+      x0_array = copy_array(x0_array, resume.x0, 2);
+      xopt_array = copy_array(xopt_array, resume.xopt, 2);
+      fval_array = copy_array(fval_array, resume.fval, 1);
+      iter_array = copy_array(iter_array, resume.iter, 1);
+      time_array = copy_array(time_array, resume.time, 1);
+      maxvio_array = copy_array(maxvio_array, resume.maxvio, 1);
+      nexec_array = copy_array(nexec_array, resume.nexec, 1);
     end
     if n2 == 1
       trials.x0 = x0_array(:,:,1);
@@ -257,6 +297,10 @@ return
     trials.time = time_array;
     trials.maxvio = maxvio_array;
     trials.nexec = nexec_array;
+    if strcmp(options.algorithm, 'LSFR')
+      % 再開した試行の途中で中断しても、前の試行の停止理由を残す。
+      trials.trial_exitflag = trial_exitflag;
+    end
 
     return
   end
@@ -274,15 +318,13 @@ return
   %   出力引数:
   %     なし（外側のtrials_historyを更新）
 
+    % 未実行のフェーズに他のフェーズの評価点を複製しない。
+    names = fieldnames(history);
+    blank = cell2struct(cell(size(names)), names, 1);
+    trials_history = repmat(blank, n1, n2);
     if exist('resume', 'var')
-      trials_history = resume.history;
-      if size(trials_history, 1) < n1 || size(trials_history, 2) < n2
-        trials_history(n1, n2) = struct(history);
-      end
-      trials_history = trials_history(1:n1, 1:n2);
-    else
-      trials_history = struct(history);
-      trials_history(n1, n2) = struct(history);
+      previous = orderfields(resume.history, history);
+      trials_history = copy_array(trials_history, previous, 1);
     end
 
     return
@@ -311,27 +353,30 @@ return
     return
   end
 %--------------------------------------------------------------------------
-  function array = copy_array(array, source)
+  function array = copy_array(array, source, dim)
   %copy_array - 旧履歴配列の共通範囲を新しい配列へコピーする
   %
-  %   array = copy_array(array, source) は、各次元の共通範囲だけを
-  %   コピーし、新たに確保した範囲の初期値を保つ。
+  %   array = copy_array(array, source, dim) は、各次元の共通範囲を
+  %   コピーし、未実行の試行とフェーズは初期値に保つ。
   %
   %   入力引数:
   %     array  - コピー先の配列
   %     source - 保存済みの配列
+  %     dim - 試行を表す次元。設計変数では2、その他は1
   %
   %   出力引数:
   %     array - 共通範囲を反映した配列
 
-    array_size = size(array);
-    source_size = size(source);
-    nd = max(numel(array_size), numel(source_size));
-    array_size(end+1:nd) = 1;
-    source_size(end+1:nd) = 1;
-    subs = cell(1, nd);
-    for i = 1:nd
-      subs{i} = 1:min(array_size(i), source_size(i));
+    subs = cell(1, dim + 1);
+    for i = 1:numel(subs)
+      subs{i} = 1:min(size(array, i), size(source, i));
+    end
+    if strcmp(options.algorithm, 'LSFR')
+      % 時間切れで未実行のフェーズに前回の結果を残さない。
+      subs{dim} = subs{dim}(subs{dim} < idtrial);
+      array(subs{:}) = source(subs{:});
+      subs{dim} = idtrial;
+      subs{dim+1} = subs{dim+1}(subs{dim+1} < start_idphase);
     end
     array(subs{:}) = source(subs{:});
 
@@ -410,6 +455,11 @@ return
 
     idtrial_ = options.idtrial_resume;
     idphase_ = options.idphase_resume;
+    if ~ismember(idphase_, phase)
+      throw_err('Input', 'InvalidOptions', sprintf( ...
+        '再開フェーズは1～%dの整数で指定してください（指定値: %g）', ...
+        max_idphase, idphase_));
+    end
     iter_ = options.iter_resume;
     missing_trial = size(resume.history, 1) < idtrial_;
     missing_phase = size(resume.history, 2) < idphase_;
@@ -418,6 +468,11 @@ return
       error('call_lsr:ResumeHistoryNotFound', msg, idtrial_, idphase_);
     end
     history = resume.history(idtrial_, idphase_);
+    if iter_ == 0 && strcmp(options.algorithm, 'LSFR') && ...
+        isempty(history.iter) && isfield(history.initial, 'xvar')
+      x0 = history.initial.xvar;
+      return
+    end
     iter_index = find(history.iter == iter_);
     if numel(iter_index) ~= 1
       error('call_lsr:ResumeIterNotFound', ...

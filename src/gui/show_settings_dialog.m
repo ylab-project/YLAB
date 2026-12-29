@@ -1,19 +1,29 @@
-function [action, options] = show_settings_dialog(options)
+function [action, options, values] = show_settings_dialog(options, values)
 %show_settings_dialog - 計算設定または既存CSVの返却を受け付ける
 %
-%   [action, options] = show_settings_dialog(options) は、設定画面を
-%   表示する。COPYは画面内でコピーを完了してから終了する。
+%   [action, options, values] = show_settings_dialog(options, values) は、
+%   入力条件を表示する。COPYは画面内でコピーを完了して終了する。
 %
 %   入力引数:
 %     options - 起動時のCommonOption
+%     values - 起動時の明示引数とオプションCSVの指定
 %
 %   出力引数:
 %     action  - 計算を続ける'continue'、画面を終了する'exit'
 %     options - 計算実行時に更新したCommonOption
+%     values - 入力CSVの読込後に適用する画面の指定
 
 %% 戻り値の初期化
 action = 'exit';
+if nargin < 2
+  values = struct;
+end
 mod_options = options;
+defaults = options;
+limit_names = PRM.ALL_OPT_LIMIT_NAMES;
+limits = struct;
+info = [];
+iter = [];
 
 % ターゲットパス（本来の出力先）の保持
 original_output_file = options.outputfile;
@@ -78,17 +88,38 @@ uibutton(bg_btns, 'Text', '終了', 'ButtonPushedFcn', @on_cancel);
 h_gen.btn_input.ButtonPushedFcn = @on_input_browse;
 h_gen.btn_output.ButtonPushedFcn = @on_output_browse;
 h_gen.dd_exemode.ValueChangedFcn = @on_exemode_changed;
+refresh = @(~, ~) on_exemode_changed(h_gen.dd_exemode, []);
+h_gen.dd_algorithm.ValueChangedFcn = refresh;
+h_gen.cb_parallel.ValueChangedFcn = refresh;
+h_gen.edt_input.ValueChangedFcn = @(s, ~) load_input(s.Value);
+for j = 1:numel(limit_names)
+  key = limit_names{j};
+  h_lim.(['sef_' key]).ValueChangedFcn = @(s, ~) restore_limit(s, key);
+end
+if isfile(options.inputfile)
+  defaults.inputfile = '';
+  load_input(options.inputfile);
+end
 on_exemode_changed(h_gen.dd_exemode, []);
 
 h_hist.edt_matfile.ValueChangedFcn = @(s,e) analyze_matfile_ui(s.Value);
 h_hist.btn_browse.ButtonPushedFcn = @on_matfile_browse;
 h_hist.btn_plot.ButtonPushedFcn = @on_history_plot;
 
-%% 待機
+if ~isempty(options.matfile)
+  analyze_matfile_ui(options.matfile);
+end
+
 uiwait(fig);
 
 % 出力変数の確定
 options = mod_options;
+if strcmp(action, 'continue')
+  if isfield(values, 'iter_set')
+    limits.iter_set = values.iter_set;
+  end
+  values = limits;
+end
 
 return
 
@@ -119,18 +150,21 @@ return
     end
     h_gen.edt_input.Enable = ~is_copy;
     h_gen.btn_input.Enable = ~is_copy;
-    h_gen.dd_algorithm.Enable = strcmp(source.Value, 'OPT');
-    h_gen.edt_num_workers.Enable = strcmp(source.Value, 'OPT') ...
-      && options.do_parallel;
+    opt = strcmp(source.Value, 'OPT');
+    ga = strcmp(h_gen.dd_algorithm.Value, 'GA');
+    h_gen.dd_algorithm.Enable = opt;
+    h_gen.cb_parallel.Enable = opt;
+    h_gen.edt_num_workers.Enable = opt && h_gen.cb_parallel.Value;
     h_gen.cb_pdf.Enable = ~is_copy;
     h_gen.cb_nopreprocess.Enable = ~is_copy;
     h_hist.edt_matfile.Enable = ~is_copy;
     h_hist.btn_browse.Enable = ~is_copy;
-    h_lim.sef_maxphase.Enable = ~is_copy;
-    h_lim.sef_maxiter.Enable = ~is_copy;
-    h_lim.sef_trialid.Enable = ~is_copy;
-    % 読込済みの選択肢から再開欄の有効状態を戻す。
-    resume_on = ~is_copy && ~strcmp(h_hist.dd_res_trial.Value, '-');
+    h_lim.sef_maxphase.Enable = opt;
+    h_lim.sef_maxiter.Enable = opt;
+    h_lim.sef_maxtime.Enable = opt && strcmp(h_gen.dd_algorithm.Value, ...
+      'LSFR');
+    valid = ~isempty(info) && info.isValid;
+    resume_on = opt && ~ga && valid;
     h_hist.dd_res_trial.Enable = resume_on;
     h_hist.dd_res_phase.Enable = resume_on;
     h_hist.sef_res_iter.Enable = resume_on;
@@ -138,6 +172,73 @@ return
     btn_run.Enable = ~is_copy || ~isempty(original_output_file);
     btn_batch.Enable = ~is_copy && bat_enable;
     btn_mscript.Enable = ~is_copy;
+
+    return
+  end
+
+  function is_valid = load_input(filename)
+  %load_input - 読込みに成功したときだけ画面の探索条件を更新する
+  %
+  %   is_valid = load_input(filename) は、入力と起動時の指定を合わせる。
+  %
+  %   入力引数:
+  %     filename - 選択された入力CSVのパス
+  %
+  %   出力引数:
+  %     is_valid - 入力CSVを読み込んで画面へ反映できたか
+
+    is_valid = false;
+    h_gen.edt_input.Value = defaults.inputfile;
+    if ~isfile(filename)
+      uialert(fig, '入力CSVが見つかりません。', '入力エラー');
+      return
+    end
+    dbc = data_block_class;
+    try
+      dbc.readCsvFile(filename, PRM.DATA_DEFINITIONS(:, 1)');
+      data = dbc.get_data_block('最適化条件');
+      input = read_optimization_options(data, 'YN');
+      current = apply_optimization_options(options, input);
+      current = apply_optimization_options(current, values);
+    catch ME
+      uialert(fig, sprintf('%s\n%s', filename, ME.message), '入力エラー');
+      return
+    end
+    is_valid = true;
+    current.inputfile = filename;
+    defaults = current;
+    h_gen.edt_input.Value = filename;
+    h_gen.dd_algorithm.Value = current.algorithm;
+    h_gen.cb_parallel.Value = current.do_parallel;
+    h_gen.edt_num_workers.Value = char(string(current.num_workers));
+    for k = 1:numel(limit_names)
+      name = limit_names{k};
+      field = h_lim.(['sef_' name]);
+      field.Value = [];
+      restore_limit(field, name);
+    end
+    h_lim.lbl_trials.Text = sprintf('%d ～ %d', current.iter_set(1), ...
+      current.iter_set(end));
+    on_exemode_changed(h_gen.dd_exemode, []);
+
+    return
+  end
+
+  function restore_limit(field, name)
+  %restore_limit - 空欄にした数値欄を下位の指定に戻す
+  %
+  %   restore_limit(field, name) は、指定のない項目は空欄を保つ。
+  %
+  %   入力引数:
+  %     field, name - 数値欄と計算条件名
+  %
+  %   出力引数:
+  %     なし（画面の値を更新）
+
+    if isempty(field.Value) && ~isempty(defaults.(name)) && ...
+        isfinite(defaults.(name))
+      field.Value = defaults.(name);
+    end
 
     return
   end
@@ -171,7 +272,9 @@ return
     [file, path] = uigetfile(fullfile(start_path, '*.csv'));
     if file ~= 0
       new_input = fullfile(path, file);
-      h_gen.edt_input.Value = new_input;
+      if ~load_input(new_input)
+        return
+      end
       if isempty(h_gen.edt_output.Value)
         h_gen.edt_output.Value = generate_output_path(new_input);
       end
@@ -249,25 +352,18 @@ return
   %   出力引数:
   %     なし
 
-    info = analyze_history(filepath);
+    [info, iter] = analyze_history(filepath);
     h_hist.lbl_info.Text = info.message;
 
     if info.isValid
       h_hist.lbl_info.FontColor = [0 0.6 0];
 
-      t_items = cell(1, info.n_trial);
-      for i=1:info.n_trial, t_items{i} = sprintf('Trial %d', i); end
+      ids = find(any(isfinite(iter), 2));
+      t_items = cellstr(compose('Trial %d', ids(:)))';
       h_hist.dd_res_trial.Items = t_items;
       h_hist.dd_res_trial.Value = t_items{end};
-
-      p_items = cell(1, info.n_phase);
-      for i=1:info.n_phase, p_items{i} = sprintf('Phase %d', i); end
-      h_hist.dd_res_phase.Items = p_items;
-      h_hist.dd_res_phase.Value = p_items{end};
-
-      if isfield(info, 'last_iter')
-        h_hist.sef_res_iter.Value = info.last_iter;
-      end
+      h_hist.dd_res_trial.ValueChangedFcn = @(~, ~) update_phase();
+      update_phase();
 
     else
       h_hist.lbl_info.FontColor = [0.8 0 0];
@@ -275,6 +371,29 @@ return
       h_hist.dd_res_phase.Items = {'-'};
     end
     on_exemode_changed(h_gen.dd_exemode, []);
+
+    return
+  end
+
+  function update_phase()
+  %update_phase - 選択した試行で実行済みのフェーズだけを表示する
+  %
+  %   update_phase() は、その試行の最後のフェーズを選ぶ。
+  %
+  %   入力引数:
+  %     なし（外側の試行別、フェーズ別の最終反復を参照）
+  %
+  %   出力引数:
+  %     なし（画面のフェーズと反復を更新）
+
+    t = sscanf(h_hist.dd_res_trial.Value, 'Trial %d');
+    ids = find(isfinite(iter(t, :)));
+    items = cellstr(compose('Phase %d', ids(:)))';
+    h_hist.dd_res_phase.Items = items;
+    h_hist.dd_res_phase.Value = items{end};
+    h_hist.dd_res_phase.ValueChangedFcn = @(s, ~) update_iter(iter(t, ...
+      sscanf(s.Value, 'Phase %d')));
+    h_hist.sef_res_iter.Value = iter(t, ids(end));
 
     return
   end
@@ -301,18 +420,18 @@ return
     if isempty(p_str), return; end
     id_p = sscanf(p_str, 'Phase %d');
 
-    plot_history(mat_file, id_t, id_p, @update_iter_from_plot);
+    plot_history(mat_file, id_t, id_p, @update_iter);
 
     return
   end
 
-  function update_iter_from_plot(new_iter)
-  %update_iter_from_plot - グラフで選んだ反復を設定する
+  function update_iter(new_iter)
+  %update_iter - 選択したフェーズやグラフから反復を設定する
   %
-  %   update_iter_from_plot(new_iter) は、再開反復を更新する。
+  %   update_iter(new_iter) は、再開反復を更新する。
   %
   %   入力引数:
-  %     new_iter - グラフで選択した反復番号
+  %     new_iter - 再開する反復番号
   %
   %   出力引数:
   %     なし
@@ -525,7 +644,11 @@ return
     % 空欄は並列プール起動時の既定値に従う
     is_valid = true;
     num_workers = strtrim(h_gen.edt_num_workers.Value);
-    if strcmp(h_gen.dd_exemode.Value, 'OPT') && options.do_parallel ...
+    if isempty(num_workers)
+      num_workers = char(string(defaults.num_workers));
+      h_gen.edt_num_workers.Value = num_workers;
+    end
+    if strcmp(h_gen.dd_exemode.Value, 'OPT') && h_gen.cb_parallel.Value ...
         && ~isempty(num_workers)
       [~, ~, is_valid] = parse_num_workers(num_workers);
       if ~is_valid
@@ -535,11 +658,34 @@ return
       end
     end
 
+    if isempty(h_gen.edt_input.Value)
+      is_valid = false;
+      uialert(fig, '入力CSVを選んでください。', '入力エラー');
+      return
+    end
+    % 入力欄を検証してから計算、途中解出力、生成ファイルに反映する。
+    limits = struct('algorithm', h_gen.dd_algorithm.Value, ...
+      'do_parallel', h_gen.cb_parallel.Value);
+    for k = 1:numel(limit_names)
+      name = limit_names{k};
+      field = h_lim.(['sef_' name]);
+      if ~isempty(field.Value)
+        limits.(name) = field.Value;
+      end
+    end
+    try
+      current = apply_optimization_options(defaults, limits);
+    catch ME
+      is_valid = false;
+      uialert(fig, ME.message, '入力エラー');
+      return
+    end
+
     % 基本設定
+    mod_options = current;
     mod_options.inputfile = h_gen.edt_input.Value;
     mod_options.outputfile = h_gen.edt_output.Value;
     mod_options.exemode = h_gen.dd_exemode.Value;
-    mod_options.algorithm = h_gen.dd_algorithm.Value;
     mod_options.num_workers = num_workers;
     mod_options.do_writeout_pdf = h_gen.cb_pdf.Value;
     mod_options.do_preprocess_section_list = ~h_gen.cb_nopreprocess.Value;
@@ -557,11 +703,6 @@ return
       end
       mod_options.iter_resume = h_hist.sef_res_iter.Value;
     end
-
-    % 終了条件
-    mod_options.maxphase = h_lim.sef_maxphase.Value;
-    mod_options.maxiter_in_LS = h_lim.sef_maxiter.Value;
-    mod_options.idtrial = h_lim.sef_trialid.Value;
 
     setpref('YLAB', 'LastInputFile', mod_options.inputfile);
 

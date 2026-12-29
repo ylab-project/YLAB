@@ -211,9 +211,11 @@ classdef CommonOption
     % 制約条件オプション
     coptions
 
-    % 繰返し数
+    % 試行範囲と探索の上限。maxiterのInfは未指定、0は初期解評価。
+    % 時間上限の[]は未指定を表す。
     iter_set (1,:) double {mustBePositive} = 1
-    maxiter_in_LS (1,1) double {mustBeNonnegative} = inf
+    maxiter (1,1) double {mustBeNonnegative} = inf
+    maxtime double {mustBePositive, mustBeFinite, mustBeReal} = []
     maxphase (1,1) double {mustBeNonnegative} = inf
 
     % 画面出力
@@ -301,7 +303,10 @@ classdef CommonOption
       va_(obj.self_weight_extra_factor_girder, dbl_, po_);
       va_(obj.self_weight_extra_factor_column, dbl_, po_);
       va_(obj.girder_scallop_size, dbl_, nn_);
-      va_(obj.maxiter_in_LS, dbl_, nn_);
+      va_(obj.maxiter, dbl_, nn_);
+      if isfinite(obj.maxiter)
+        va_(obj.maxiter, dbl_, {'integer'});
+      end
       va_(obj.r, dbl_, po_);
       
       % 必須パスの検証

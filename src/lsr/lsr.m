@@ -1,9 +1,9 @@
 function [xopt, fopt, exitflag, history] = lsr(xvar, com, history, ...
-  options, initial)
+  options, initial, trial_timer)
 %lsr - 近傍探索と復元候補の実評価で設計変数を更新する
 %
-%   [xopt, fopt, exitflag, history] = lsr(xvar, com, history, options,
-%     initial) は、LSRまたはLSFRの候補を同じペナルティ係数で比較する。
+%   [xopt, fopt, exitflag, history] = lsr(xvar, com, history, ...
+%     options, initial, trial_timer) は、同じ係数で近傍候補を比較する。
 %   幅厚比・群種別の復元候補は写像済み断面と対で実評価へ渡す。
 %   LSRは候補の操作値、LSFRは候補の選定断面から書き戻した設計変数で
 %   制約を評価し、採用した値を次反復の基点にする。
@@ -16,6 +16,7 @@ function [xopt, fopt, exitflag, history] = lsr(xvar, com, history, ...
 %     history - 再開する探索履歴（新規探索時は空）
 %     options - 探索条件と実行オプション
 %     initial - 同じ試行のLSFR開始時の記録（省略可）
+%     trial_timer - LSFRの全フェーズに共通の計時開始点（省略可）
 %
 %   出力引数:
 %     xopt, fopt - 選択した設計変数と目的関数値
@@ -28,7 +29,10 @@ collect_lsr_timing = is_pure_lsr && ~isempty(options.lsfr_diagnostic_file);
 
 tic;
 % 共通定数
-max_iter = options.maxiter_in_LS;
+if nargin < 6
+  trial_timer = tic;
+end
+max_iter = options.maxiter;
 if ~isfinite(max_iter)
   max_iter = 200;
 end
@@ -46,7 +50,6 @@ isvar = com.design.variable.isvar;
 mu = options.mu;
 r = options.r;
 display_mode = options.display;
-% max_iter = options.maxiter_in_LS;
 do_restration = options.do_restration;
 % do_parallel = options.do_parallel;
 copts = options.coptions;
@@ -54,7 +57,6 @@ consider_girder_height_smooth = copts.consider_girder_height_smooth_var;
 consider_column_diameter_gap = copts.consider_column_diameter_gap;
 consider_slenderness_ratio = copts.consider_slenderness_ratio;
 consider_joint_bearing_strength = copts.consider_joint_bearing_strength;
-secmgr.idphase = options.idphase;
 secg = com.section.girder;
 freeze_rc = do_lsfr && isfield(secg, 'j') && ...
   any(isfinite(secg.j) & secg.idfloor_factor > 0);
@@ -79,11 +81,11 @@ if freeze_rc
   elseif ~isempty(initial)
     % 旧履歴には種別がない。開始フェーズの断面を復元して一度評価する。
     idphase = options.idphase;
-    options.idphase = first_lsfr;
-    secmgr.idphase = options.idphase;
+    options = set_optimization_phase(com, options, options.idtrial, ...
+      first_lsfr);
     evaluate_point(initial.xvar);
-    options.idphase = idphase;
-    secmgr.idphase = idphase;
+    options = set_optimization_phase(com, options, options.idtrial, ...
+      idphase);
   end
 end
 
@@ -185,6 +187,12 @@ for iter = start_iter+1:max_iter+1
     break
   end
   if iter > max_iter
+    break
+  end
+  % 反復が残る場合だけ、時間制限で次の候補生成を止める。
+  if strcmp(options.algorithm, 'LSFR') && ~isempty(options.maxtime) ...
+      && toc(trial_timer) >= options.maxtime
+    exitflag = PRM.EXITFLAG_TIMEOUT;
     break
   end
   options.iter = iter;
@@ -435,6 +443,13 @@ end
 
 time = toc;
 finalize_history();
+if last_history_index == 0
+  % 初期点の評価だけで時間上限に達した場合も評価結果を残す。
+  xopt = history.initial.xvar;
+  fopt = history.initial.fval;
+  history.maxvio = max(history.initial.vio);
+  return
+end
 hist_x = history.xvar;
 hist_f = history.fval;
 hist_v = history.vio;
