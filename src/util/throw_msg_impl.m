@@ -38,6 +38,9 @@ switch severity
     % msg は整形済みなので書式文字列として解釈させない（'%' を含み得る）
     throwAsCaller(MException(fullID, '%s', msg));
   case 'warning'
+    % この警告だけ呼び出し履歴を省き、終了時に元の設定に戻す。
+    warnState = warning('off', 'backtrace');
+    restoreWarn = onCleanup(@() warning(warnState));
     warning(fullID, '%s', msg);
   otherwise
     error('throw_msg_impl:InvalidSeverity', ...
