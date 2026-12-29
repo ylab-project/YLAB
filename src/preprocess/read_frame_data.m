@@ -929,42 +929,28 @@ function column_base_list = set_column_base_list_block(dbc, input, ~)
 data = dbc.get_data_block('柱脚リスト');
 n = size(data,1);
 
-% 符号・材料・リストファイル名
+% 製品がないリストも名前を残し、指定されたときに柱脚断面の行で知らせる。
 column_base_list(1:n) = struct('D', [], 'kbs', [], 'Df', [], ...
   'type', [], 'name', [], 'list_name', [], 'list_dir', [], ...
   'file_name', []);
-
-% list_name = cell(n,1);
-% file_name = cell(n,1);
-% body = cell(n,1);
 list_dir = fileparts(input);
-for i=1:n
-  % ファイル読み込み
-  list_name = tochar(data{i,1});
-  file_name  = tochar(data{i,2});
-  full_file_name = fullfile(list_dir, file_name);
-  tmp = readcell(full_file_name, CommentStyle='%', Range=2);
-
-  % 属性値のセット
-  if isempty(tmp)
-    break
-  end
-  type = tmp(:,1);
-  name = tmp(:,2);
-  tmp = readmatrix(full_file_name, CommentStyle='%', Range=2);
-  D = tmp(:,3);
-  kbs = tmp(:,4);
-  Df = tmp(:,5);
-
-  % 結果の保存
-  column_base_list(i).D = D;
-  column_base_list(i).kbs = kbs;
-  column_base_list(i).Df = Df;
-  column_base_list(i).type = type;
-  column_base_list(i).name = name;
-  column_base_list(i).list_name = list_name;
+for i = 1:n
+  file_name = tochar(data{i,2});
+  column_base_list(i).list_name = tochar(data{i,1});
   column_base_list(i).list_dir = list_dir;
   column_base_list(i).file_name = file_name;
+
+  full_file_name = fullfile(list_dir, file_name);
+  tmp = readcell(full_file_name, CommentStyle='%', Range=2);
+  if isempty(tmp)
+    continue
+  end
+  column_base_list(i).type = tmp(:,1);
+  column_base_list(i).name = tmp(:,2);
+  tmp = readmatrix(full_file_name, CommentStyle='%', Range=2);
+  column_base_list(i).D = tmp(:,3);
+  column_base_list(i).kbs = tmp(:,4);
+  column_base_list(i).Df = tmp(:,5);
 end
 
 return
@@ -987,51 +973,35 @@ function [column_base, idme2seccb] = set_section_column_base_block( ...
 %     column_base - 柱脚断面テーブル
 %     idme2seccb  - 部材番号から柱脚断面番号への対応
 
-data = dbc.get_data_block('メーカー製柱脚断面');
+label = 'メーカー製柱脚断面';
+data = dbc.get_data_block(label);
 n = size(data,1);
+column_base_list = com.column_base_list;
 
-% 共通配列
-% 柱断面テーブル（ループ内のtable参照を避けるため構造体化）
-section_column = table2struct(com.section.column, 'ToScalar', true);
-% node = com.node;
-% x = node.x;
-% y = node.y;
-% z = node.z;
-
-% 階名
+% 階と柱符号ごとに、指定された回転剛性または柱脚リストを読み込む。
 floor_name = cell(n,1);
-for i=1:n
-  floor_name{i} = tochar(data{i,1});
-end
-
-% % 通り名
-% coord_name = cell(n,2);
-% for i=1:n
-%   coord_name(i,:) = tochar(data(i,2:3));
-% end
-
-% 断面符号
 section_name = cell(n,1);
-for i=1:n
-  section_name{i} = tochar(data{i,2});
-end
-
-% 柱脚属性
 type = zeros(n,1);
 property = zeros(n,1);
 idlist = zeros(n,1);
-for i=1:n
+for i = 1:n
+  floor_name{i} = tochar(data{i,1});
+  section_name{i} = tochar(data{i,2});
   name = tochar(data{i,3});
-  switch name
-    case '剛性指定'
-      type(i) = PRM.CB_DIRECT;
-      property(i) = data{i,4};
-    otherwise
-      type(i) = PRM.CB_LIST;
-      if ~isempty(com.column_base_list.list_name)
-        idlist(i) = find(matches(com.column_base_list.list_name, name));
-      end
+  if strcmp(name, '剛性指定')
+    type(i) = PRM.CB_DIRECT;
+    property(i) = data{i,4};
+    continue
   end
+
+  % 柱径から製品を選ぶには、製品のあるリストが一つに決まる必要がある。
+  idsl = find(strcmp({column_base_list.list_name}, name));
+  if isempty(name) || ~isscalar(idsl) || isempty(column_base_list(idsl).D)
+    dbc.throw_dat_err(label, i, 'Input', 'InvalidSectionProperties', ...
+      section_name{i}, ['柱脚リスト「' name '」から製品を選べません']);
+  end
+  type(i) = PRM.CB_LIST;
+  idlist(i) = idsl;
 end
 
 % 番号
@@ -1040,7 +1010,8 @@ for i=1:n
   idstory(i) = find(matches(com.story.floor_name, floor_name{i}));
 end
 
-% 断面番号
+% 柱断面テーブルは繰り返し参照するため構造体に変換する。
+section_column = table2struct(com.section.column, 'ToScalar', true);
 idznominal = com.story.idnominal(idstory);
 idsecc = zeros(n,1);
 for i=1:n
@@ -1059,11 +1030,9 @@ for i=1:n
   idme2seccb(idmc2m(ids)) = i;
 end
 
-% 結果の保存
-% column_base = table(floor_name, coord_name, section_name, ...
-%   type, property, idlist, idstory, idx, idy, idz, idsecc, idmec, idme);
 column_base = table(floor_name, section_name, type, ...
   property, idlist, idstory, idsecc);
+
 return
 end
 

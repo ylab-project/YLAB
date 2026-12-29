@@ -123,7 +123,7 @@ write_table(fout, '梁断面リスト', gshead, gsbody, true);
 
 %% 柱梁断面リスト(SS7用)
 [gshead, gsbody, cshead, csbody, cbshead, cbsbody] = ...
-  write_cell_section_list_ss7(secdim, com, result, options);
+  write_cell_section_list_ss7(secdim, com, result.cbs, options);
 
 %% ブレース断面リストの出力
 [bshead, bsbody] = write_cell_brace_manufacturer_section_list_ss7(...
@@ -139,8 +139,10 @@ write_table(fout, '鉛直ブレース断面リスト(メーカー製品)', ...
   bshead, bsbody, true);
 
 %% 仮定断面出力
+% 選定後の柱脚ではなく、仮定の柱径に対応する柱脚を選ぶ。
+cbs = calc_column_base_section(secdim0, com.section, com.column_base_list);
 [gshead, gsbody, cshead, csbody, cbshead, cbsbody] = ...
-  write_cell_section_list_ss7(secdim0, com, result, options);
+  write_cell_section_list_ss7(secdim0, com, cbs, options);
 
 % ブレース断面リストの出力（仮定）
 [slhead, slbody] = write_cell_brace_steel_section_list(...

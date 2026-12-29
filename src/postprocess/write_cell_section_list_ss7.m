@@ -1,15 +1,15 @@
 function [gshead, gsbody, cshead, csbody, cbshead, cbsbody] = ...
-  write_cell_section_list_ss7(secdim, com, result, options)
+  write_cell_section_list_ss7(secdim, com, cbs, options)
 %write_cell_section_list_ss7 - SS7形式の断面リストセル配列を生成
 %
 %   [gshead, gsbody, cshead, csbody, cbshead, cbsbody] =
-%     write_cell_section_list_ss7(secdim, com, result, options)
+%     write_cell_section_list_ss7(secdim, com, cbs, options)
 %   は、SS7形式の梁・柱・柱脚断面リストを生成する。
 %
 %   入力引数:
 %     secdim  - 断面寸法配列 [nsec×ncol]
 %     com     - 共通オブジェクト
-%     result  - 解析結果構造体
+%     cbs     - 対象の断面寸法に対応する柱脚断面の選定結果
 %     options - オプション構造体
 %
 %   出力引数:
@@ -158,34 +158,25 @@ end
 
 % メーカー製柱脚断面リスト出力
 cbshead = cell(3,7);
-cbsbody = cell(ncb,5);
+cbsbody = cell(ncb,7);
 cbshead(1,1:7)= {'階','柱符号','形式','型名', '基礎柱', '', '回転剛性'};
 cbshead(2,5:7)= {'Dx', 'Dy', 'kbs'};
-cbshead(3,5:7)= {'mm', 'mm', 'kN･m/rad'};
-% 共通配列
+cbshead(3,5:7)= {'mm', 'mm', 'MN･m/rad'};
 column_base = com.section.column_base;
 column_base_list = com.column_base_list;
-cbstiff = result.cbs.stiff;
-cbsid = result.cbs.id;
-cbsDf = result.cbs.Df;
-irow = 0;
 for icb = 1:ncb
-  irow = irow+1;
-  switch column_base.type(icb)
-    case PRM.CB_DIRECT
-      % 剛性指定
-    case PRM.CB_LIST
-      % 柱脚リスト
-      cbsbody{irow,1} = column_base.floor_name{icb};
-      cbsbody{irow,2} = column_base.section_name{icb};
-      type = column_base_list(column_base.idlist(icb)).type{cbsid(icb)};
-      name = column_base_list(column_base.idlist(icb)).name{cbsid(icb)};
-      cbsbody{irow,3} = type;
-      cbsbody{irow,4} = name;
+  % 剛性指定では階、柱符号、形式、型名を空欄にする。
+  if column_base.type(icb) == PRM.CB_LIST
+    idlist = column_base.idlist(icb);
+    cbsbody{icb,1} = column_base.floor_name{icb};
+    cbsbody{icb,2} = column_base.section_name{icb};
+    cbsbody{icb,3} = column_base_list(idlist).type{cbs.id(icb)};
+    cbsbody{icb,4} = column_base_list(idlist).name{cbs.id(icb)};
   end
-  cbsbody{irow,5} = cbsDf(icb);
-  cbsbody{irow,6} = cbsDf(icb);
-  cbsbody{irow,7} = cbstiff(icb)*1.d-6;
+  cbsbody{icb,5} = cbs.Df(icb);
+  cbsbody{icb,6} = cbs.Df(icb);
+  % SS7に返す回転剛性は柱剛性表と異なり、N･mm/radからMN･m/radに換算する。
+  cbsbody{icb,7} = cbs.stiff(icb)*1.d-9;
 end
 
 % ブレース断面リストは呼び出し元から別関数で処理される

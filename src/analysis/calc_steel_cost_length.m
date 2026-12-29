@@ -35,10 +35,7 @@ ids = c.horizontal > 0;
 lm.column(ids) = sqrt(vertical(ids).^2 + c.horizontal(ids).^2);
 
 % 基礎柱の幅は候補の柱径から計算する。
-cb = section.column_base;
-idscb2s = section.column.idsec(cb.idsecc);
-cbs = calc_column_base_section(secdim(idscb2s, 1), cb.property, ...
-  cb, secmgr.column_base_list);
+cbs = calc_column_base_section(secdim, section, secmgr.column_base_list);
 g = steel_cost.girder;
 [face_x, face_y] = calc_column_face_dimension(Dc, g, cbs.Df);
 deduct = calc_girder_face_deduct(face_x, face_y, g.cxl, g.angle);

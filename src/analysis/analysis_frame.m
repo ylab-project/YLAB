@@ -101,7 +101,6 @@ idmg2m = com.member.girder.idme;
 idn2df = com.node.dof;
 idn2st = com.node.idstory;
 idf2n = com.idf2node;
-idsc2s = com.section.column.idsec;
 idsup2n = com.support.idnode;
 idst2nrep = com.story.idnoderep;
 idnm2m = com.nominal.property.idme;
@@ -113,8 +112,6 @@ isrigidstory = com.story.isrigid;
 % 共通配列
 ar = com.ar;
 baseline = com.baseline;
-column_base = com.section.column_base;
-column_base_list = com.column_base_list;
 nominal_girder = com.nominal.girder;
 nominal_column = com.nominal.column;
 nominal_property = com.nominal.property;
@@ -260,9 +257,7 @@ Iz(mtype==PRM.COLUMN) = Iz(mtype==PRM.COLUMN).*cphiI(:,2);
 JJ = msprop.JJ;
 
 %% 柱脚剛性の計算
-Dcb = secdim(idsc2s(column_base.idsecc),1);
-cbs = calc_column_base_section(Dcb, column_base.property, ...
-  column_base, column_base_list);
+cbs = calc_column_base_section(secdim, section, com.column_base_list);
 % 柱脚断面を持つ柱に基礎柱の幅を割り当てる（柱脚断面のない部材は0）。
 Df = [0; cbs.Df];
 Df_member = Df(idm2scb + 1);
